@@ -272,11 +272,16 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        session = MediaSession.Builder(this, player)
+        keyframes = KeyframeController(player, dao, scope)
+        val volController = VolumeShortcutController(this, player, dao, scope)
+        val sessionPlayer = ScreenOffVolumeForwardingPlayer(player, this, volController)
+        volController.onRemoteVolumeModeChanged = { active ->
+            sessionPlayer.setRemoteVolumeActive(active)
+        }
+        session = MediaSession.Builder(this, sessionPlayer)
             .setBitmapLoader(bitmapLoader)
             .build()
-        keyframes = KeyframeController(player, dao, scope)
-        volumeShortcuts = VolumeShortcutController(this, player, dao, scope).also { it.start() }
+        volumeShortcuts = volController.also { it.start() }
 
         scope.launch {
             app.settings.limitReached.collectLatest { action ->

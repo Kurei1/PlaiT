@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -17,12 +18,18 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.media3.common.DeviceInfo
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -56,6 +63,10 @@ class VolumeShortcutController(
     private var pendingTrigger: Runnable? = null
     private var registered = false
     private var silentTrack: AudioTrack? = null
+    private var remoteVolumeActive = false
+
+    /** Hook invoked when MediaSession should switch between LOCAL (screen on) and REMOTE (screen off) volume. */
+    var onRemoteVolumeModeChanged: ((Boolean) -> Unit)? = null
 
     private val speedCycle = listOf(1.0f, 1.25f, 1.5f, 2.0f, 0.75f)
 
@@ -81,11 +92,17 @@ class VolumeShortcutController(
      */
     private fun updateScreenOffKeepAlive() {
         VolumeShortcutStore.ensureLoaded(context)
-        val shouldKeepAlive = VolumeShortcutStore.masterEnabled.value &&
+        val screenOffShortcutsOn = VolumeShortcutStore.masterEnabled.value &&
             !powerManager.isInteractive &&
-            !player.isPlaying &&
             audioManager.mode == AudioManager.MODE_NORMAL
 
+        if (remoteVolumeActive != screenOffShortcutsOn) {
+            remoteVolumeActive = screenOffShortcutsOn
+            Log.d(TAG, "Remote volume interception -> $screenOffShortcutsOn")
+            mainHandler.post { onRemoteVolumeModeChanged?.invoke(screenOffShortcutsOn) }
+        }
+
+        val shouldKeepAlive = screenOffShortcutsOn && !player.isPlaying
         if (shouldKeepAlive) {
             startSilentKeepAlive()
         } else {
@@ -139,6 +156,20 @@ class VolumeShortcutController(
         }
     }
 
+    /**
+     * Direct Binder ContentObserver on Settings.System — unlike VOLUME_CHANGED_ACTION broadcasts
+     * (which Android 14+ marks DEFERRAL_POLICY_UNTIL_ACTIVE + MOST_RECENT when backgrounded/screen-off),
+     * ContentObserver callbacks are delivered immediately without broadcast deferral or coalescing.
+     */
+    private val volumeObserver = object : ContentObserver(mainHandler) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            val curVol = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(-1)
+            if (curVol >= 0) {
+                onVolumeObserved(source = "observer", newVol = curVol, rawPrev = -1)
+            }
+        }
+    }
+
     private val volumeReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context, intent: Intent) {
             if (intent.action != "android.media.VOLUME_CHANGED_ACTION") return
@@ -149,21 +180,68 @@ class VolumeShortcutController(
             val rawPrev = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
             if (newVol < 0) return
 
-            val prevVol = if (rawPrev >= 0) rawPrev else lastObservedVolume
-            lastObservedVolume = newVol
-            if (prevVol < 0 || newVol == prevVol) return
-
-            val now = SystemClock.elapsedRealtime()
-            if (now < ignoreRestoreUntilMs) return
-            if (VolumeShortcutRecorderBus.isRecording) return
-
-            VolumeShortcutStore.ensureLoaded(context)
-            if (!VolumeShortcutStore.masterEnabled.value) return
-            if (VolumeShortcutStore.screenOffOnly.value && powerManager.isInteractive) return
-
-            val step = if (newVol > prevVol) VolumeStep.UP else VolumeStep.DOWN
-            handleStep(step, prevVol, now)
+            onVolumeObserved(source = "broadcast", newVol = newVol, rawPrev = rawPrev)
         }
+    }
+
+    /**
+     * Returns true if [step] continues an active multi-click shortcut sequence (click 2+)
+     * so we can keep audio volume smooth without bouncing up and down while the user finishes tapping.
+     */
+    fun isContinuingShortcut(step: VolumeStep): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        if (buffer.isEmpty()) return false
+        val maxGapMs = VolumeShortcutStore.maxStepGapMs.value
+        if ((now - sequenceStartMs) > VolumeShortcutStore.MAX_WINDOW_MS) return false
+        if ((now - lastStepMs) > maxGapMs) return false
+        val candidate = buffer + step
+        val enabled = VolumeShortcutStore.shortcuts.value.filter { it.enabled && it.pattern.isNotEmpty() }
+        return enabled.any { it.pattern.size >= candidate.size && it.pattern.subList(0, candidate.size) == candidate }
+    }
+
+    fun currentInitialVolume(): Int = initialVolume
+
+    /**
+     * Direct Binder IPC volume key press from MediaSession's screen-off VolumeProvider
+     * or MainActivity.dispatchKeyEvent. Delivered with 0ms latency and zero BroadcastQueue coalescing.
+     */
+    fun onDirectHardwareStep(step: VolumeStep, prevVol: Int, newVol: Int) {
+        val now = SystemClock.elapsedRealtime()
+        lastObservedVolume = newVol
+        // Suppress delayed VOLUME_CHANGED_ACTION broadcast & ContentObserver for our own adjustStreamVolume
+        ignoreRestoreUntilMs = maxOf(ignoreRestoreUntilMs, now + 750L)
+        if (VolumeShortcutRecorderBus.isRecording) return
+
+        VolumeShortcutStore.ensureLoaded(context)
+        if (!VolumeShortcutStore.masterEnabled.value) return
+        if (VolumeShortcutStore.screenOffOnly.value && powerManager.isInteractive) return
+
+        Log.d(TAG, "Step (direct) $step ($prevVol->$newVol) interactive=${powerManager.isInteractive} playing=${player.isPlaying}")
+        handleStep(step, prevVol, now)
+    }
+
+    private fun onVolumeObserved(source: String, newVol: Int, rawPrev: Int) {
+        // Deduplicate between BroadcastReceiver and ContentObserver for the exact same step
+        if (newVol == lastObservedVolume) return
+
+        val prevVol = if (lastObservedVolume >= 0) lastObservedVolume else rawPrev
+        lastObservedVolume = newVol
+        if (prevVol < 0 || newVol == prevVol) return
+
+        val now = SystemClock.elapsedRealtime()
+        if (now < ignoreRestoreUntilMs) return
+        if (VolumeShortcutRecorderBus.isRecording) return
+
+        VolumeShortcutStore.ensureLoaded(context)
+        if (!VolumeShortcutStore.masterEnabled.value) return
+        if (VolumeShortcutStore.screenOffOnly.value && powerManager.isInteractive) {
+            Log.d(TAG, "Ignored ($source) $prevVol->$newVol: screenOffOnly & screen is ON")
+            return
+        }
+
+        val step = if (newVol > prevVol) VolumeStep.UP else VolumeStep.DOWN
+        Log.d(TAG, "Step ($source) $step ($prevVol->$newVol) interactive=${powerManager.isInteractive} playing=${player.isPlaying}")
+        handleStep(step, prevVol, now)
     }
 
     fun start() {
@@ -172,12 +250,23 @@ class VolumeShortcutController(
         if (registered) return
         val volFilter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
         ContextCompat.registerReceiver(context, volumeReceiver, volFilter, ContextCompat.RECEIVER_EXPORTED)
+        runCatching {
+            context.contentResolver.registerContentObserver(
+                Settings.System.CONTENT_URI,
+                true,
+                volumeObserver,
+            )
+        }
         val screenFilter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
         }
         ContextCompat.registerReceiver(context, screenReceiver, screenFilter, ContextCompat.RECEIVER_EXPORTED)
         player.addListener(playerListener)
+        VolumeShortcutDirectBus.listener = { step ->
+            val cur = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+            onDirectHardwareStep(step, prevVol = cur, newVol = cur)
+        }
         registered = true
         updateScreenOffKeepAlive()
     }
@@ -185,8 +274,10 @@ class VolumeShortcutController(
     fun release() {
         cancelPending()
         stopSilentKeepAlive()
+        VolumeShortcutDirectBus.listener = null
         if (registered) {
             player.removeListener(playerListener)
+            runCatching { context.contentResolver.unregisterContentObserver(volumeObserver) }
             runCatching { context.unregisterReceiver(volumeReceiver) }
             runCatching { context.unregisterReceiver(screenReceiver) }
             registered = false
@@ -214,9 +305,9 @@ class VolumeShortcutController(
 
         val gapSinceLast = if (lastStepMs > 0L) nowMs - lastStepMs else Long.MAX_VALUE
 
-        // Hold-to-volume rejection: only trigger hold mode after 3+ consecutive rapid (< 85ms) same-direction repeats
+        // Hold-to-volume rejection: only trigger hold mode after 3+ consecutive rapid (< 120ms) same-direction repeats
         // so fast intentional 2-taps (like ↑ ↑ in ↓ ↑ ↑) are NEVER rejected!
-        if (lastStepDir == step && gapSinceLast < 85L) {
+        if (lastStepDir == step && gapSinceLast < 120L) {
             sameDirFastCount++
             if (sameDirFastCount >= 3) {
                 holdingVolume = true
@@ -267,7 +358,7 @@ class VolumeShortcutController(
                 triggerShortcut(exactMatch)
             }
             exactMatch != null && hasLongerPrefixMatch -> {
-                val waitMs = minOf(maxGapMs, 550L)
+                val waitMs = minOf(maxGapMs, 380L)
                 val r = Runnable { triggerShortcut(exactMatch) }
                 pendingTrigger = r
                 mainHandler.postDelayed(r, waitMs)
@@ -291,12 +382,15 @@ class VolumeShortcutController(
         val restoreVol = initialVolume
         resetSequence()
 
-        // Rule: always reset volume back to its initial state automatically!
+        // Rule: always reset volume back to its initial state automatically (skip if already restored smoothly!)
         if (restoreVol >= 0) {
-            ignoreRestoreUntilMs = SystemClock.elapsedRealtime() + 450L
+            ignoreRestoreUntilMs = SystemClock.elapsedRealtime() + 650L
             lastObservedVolume = restoreVol
             runCatching {
-                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, restoreVol, 0)
+                val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                if (cur != restoreVol) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, restoreVol, 0)
+                }
             }
         }
 
@@ -397,5 +491,266 @@ class VolumeShortcutController(
 
     companion object {
         private const val TAG = "PlaitVolShortcut"
+    }
+}
+
+/**
+ * Wraps ExoPlayer for MediaSession so that ONLY when the screen is off (and volume shortcuts are
+ * enabled), the session switches to PLAYBACK_TYPE_REMOTE. Android's MediaSessionService then routes
+ * every hardware Volume Up / Volume Down press directly over Binder to increaseDeviceVolume /
+ * decreaseDeviceVolume with 0ms latency and zero BroadcastQueue deferral or coalescing.
+ * When the screen turns back on, it immediately reverts to PLAYBACK_TYPE_LOCAL for the normal UI slider.
+ */
+@OptIn(UnstableApi::class)
+class ScreenOffVolumeForwardingPlayer(
+    private val realPlayer: ExoPlayer,
+    context: Context,
+    private val controller: VolumeShortcutController,
+) : ForwardingPlayer(realPlayer) {
+
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val listeners = CopyOnWriteArraySet<Player.Listener>()
+    private val wrappedListeners = java.util.concurrent.ConcurrentHashMap<Player.Listener, Player.Listener>()
+    @Volatile
+    private var remoteActive: Boolean = false
+
+    fun setRemoteVolumeActive(active: Boolean) {
+        if (remoteActive == active) return
+        remoteActive = active
+        val info = deviceInfo
+        val cmds = availableCommands
+        val vol = deviceVolume
+        val muted = isDeviceMuted
+        val pbState = playbackState
+        val pwr = playWhenReady
+        val playing = isPlaying
+        listeners.forEach { l ->
+            l.onDeviceInfoChanged(info)
+            l.onAvailableCommandsChanged(cmds)
+            l.onDeviceVolumeChanged(vol, muted)
+            l.onPlaybackStateChanged(pbState)
+            l.onPlayWhenReadyChanged(pwr, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            l.onIsPlayingChanged(playing)
+            l.onEvents(
+                this,
+                Player.Events(
+                    androidx.media3.common.FlagSet.Builder()
+                        .addAll(
+                            Player.EVENT_DEVICE_INFO_CHANGED,
+                            Player.EVENT_AVAILABLE_COMMANDS_CHANGED,
+                            Player.EVENT_DEVICE_VOLUME_CHANGED,
+                            Player.EVENT_PLAYBACK_STATE_CHANGED,
+                            Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                            Player.EVENT_IS_PLAYING_CHANGED,
+                        )
+                        .build()
+                ),
+            )
+        }
+    }
+
+    override fun addListener(listener: Player.Listener) {
+        listeners.add(listener)
+        val filtered = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                listener.onEvents(this@ScreenOffVolumeForwardingPlayer, events)
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                listener.onPlaybackStateChanged(if (remoteActive) Player.STATE_READY else playbackState)
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                listener.onPlayWhenReadyChanged(if (remoteActive) true else playWhenReady, reason)
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                listener.onIsPlayingChanged(if (remoteActive) true else isPlaying)
+            }
+            override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                listener.onPlaybackSuppressionReasonChanged(
+                    if (remoteActive) Player.PLAYBACK_SUPPRESSION_REASON_NONE else playbackSuppressionReason
+                )
+            }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                listener.onMediaItemTransition(mediaItem, reason)
+            }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                listener.onTimelineChanged(timeline, reason)
+            }
+            override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+                listener.onMediaMetadataChanged(mediaMetadata)
+            }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                listener.onShuffleModeEnabledChanged(shuffleModeEnabled)
+            }
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                listener.onRepeatModeChanged(repeatMode)
+            }
+            override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+                listener.onPlaybackParametersChanged(playbackParameters)
+            }
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                listener.onPositionDiscontinuity(oldPosition, newPosition, reason)
+            }
+            override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+                listener.onAvailableCommandsChanged(this@ScreenOffVolumeForwardingPlayer.availableCommands)
+            }
+            override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
+                listener.onDeviceInfoChanged(this@ScreenOffVolumeForwardingPlayer.deviceInfo)
+            }
+            override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {
+                listener.onDeviceVolumeChanged(
+                    this@ScreenOffVolumeForwardingPlayer.deviceVolume,
+                    this@ScreenOffVolumeForwardingPlayer.isDeviceMuted,
+                )
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                listener.onPlayerError(error)
+            }
+        }
+        wrappedListeners[listener] = filtered
+        realPlayer.addListener(filtered)
+    }
+
+    override fun removeListener(listener: Player.Listener) {
+        listeners.remove(listener)
+        wrappedListeners.remove(listener)?.let { realPlayer.removeListener(it) }
+    }
+
+    override fun getPlaybackState(): Int {
+        return if (remoteActive) Player.STATE_READY else super.getPlaybackState()
+    }
+
+    override fun getPlayWhenReady(): Boolean {
+        return if (remoteActive) true else super.getPlayWhenReady()
+    }
+
+    override fun isPlaying(): Boolean {
+        return if (remoteActive) true else super.isPlaying()
+    }
+
+    override fun getPlaybackSuppressionReason(): Int {
+        return if (remoteActive) Player.PLAYBACK_SUPPRESSION_REASON_NONE else super.getPlaybackSuppressionReason()
+    }
+
+    override fun pause() {
+        // If headset Play/Pause button triggers pause() while screen-off keep-alive is spoofing PLAYING on a paused player, resume!
+        if (remoteActive && !realPlayer.isPlaying) {
+            if (realPlayer.playbackState == Player.STATE_IDLE && realPlayer.mediaItemCount > 0) {
+                realPlayer.prepare()
+            }
+            realPlayer.play()
+        } else {
+            super.pause()
+        }
+    }
+
+    override fun getAvailableCommands(): Player.Commands {
+        val base = super.getAvailableCommands()
+        if (!remoteActive) return base
+        return base.buildUpon()
+            .add(Player.COMMAND_GET_DEVICE_VOLUME)
+            .add(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS)
+            .add(Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS)
+            .build()
+    }
+
+    override fun isCommandAvailable(command: Int): Boolean {
+        if (remoteActive && (
+                command == Player.COMMAND_GET_DEVICE_VOLUME ||
+                command == Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS ||
+                command == Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS
+            )
+        ) {
+            return true
+        }
+        return super.isCommandAvailable(command)
+    }
+
+    override fun getDeviceInfo(): DeviceInfo {
+        if (!remoteActive) return super.getDeviceInfo()
+        val maxVol = runCatching { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(15)
+        return DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
+            .setMinVolume(0)
+            .setMaxVolume(maxVol)
+            .build()
+    }
+
+    override fun getDeviceVolume(): Int {
+        if (!remoteActive) return super.getDeviceVolume()
+        return runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+    }
+
+    override fun isDeviceMuted(): Boolean {
+        if (!remoteActive) return super.isDeviceMuted()
+        return deviceVolume == 0
+    }
+
+    @Deprecated("Deprecated in Media3")
+    override fun increaseDeviceVolume() {
+        increaseDeviceVolume(0)
+    }
+
+    override fun increaseDeviceVolume(flags: Int) {
+        if (!remoteActive) {
+            super.increaseDeviceVolume(flags)
+            return
+        }
+        handleDirectVolumeStep(VolumeStep.UP, AudioManager.ADJUST_RAISE)
+    }
+
+    @Deprecated("Deprecated in Media3")
+    override fun decreaseDeviceVolume() {
+        decreaseDeviceVolume(0)
+    }
+
+    override fun decreaseDeviceVolume(flags: Int) {
+        if (!remoteActive) {
+            super.decreaseDeviceVolume(flags)
+            return
+        }
+        handleDirectVolumeStep(VolumeStep.DOWN, AudioManager.ADJUST_LOWER)
+    }
+
+    @Deprecated("Deprecated in Media3")
+    override fun setDeviceVolume(volume: Int) {
+        setDeviceVolume(volume, 0)
+    }
+
+    override fun setDeviceVolume(volume: Int, flags: Int) {
+        if (!remoteActive) {
+            super.setDeviceVolume(volume, flags)
+            return
+        }
+        val prevVol = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+        runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0) }
+        val newVol = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(volume)
+        if (newVol != prevVol) {
+            val step = if (newVol > prevVol) VolumeStep.UP else VolumeStep.DOWN
+            controller.onDirectHardwareStep(step, prevVol, newVol)
+        }
+        listeners.forEach { it.onDeviceVolumeChanged(newVol, newVol == 0) }
+    }
+
+    private fun handleDirectVolumeStep(step: VolumeStep, direction: Int) {
+        val prevVol = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(0)
+        val continuing = controller.isContinuingShortcut(step)
+        val newVol = if (continuing) {
+            // Mid-shortcut (click 2+): smoothly return to initialVolume once instead of bouncing volume up/down
+            val initVol = controller.currentInitialVolume()
+            if (initVol >= 0 && prevVol != initVol) {
+                runCatching { audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, initVol, 0) }
+                initVol
+            } else {
+                prevVol
+            }
+        } else {
+            runCatching { audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0) }
+            runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(prevVol)
+        }
+        controller.onDirectHardwareStep(step, prevVol, newVol)
+        listeners.forEach { it.onDeviceVolumeChanged(newVol, newVol == 0) }
     }
 }

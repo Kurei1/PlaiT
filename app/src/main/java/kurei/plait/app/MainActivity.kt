@@ -195,20 +195,22 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (kurei.plait.app.player.VolumeShortcutRecorderBus.isRecording) {
-            when (event.keyCode) {
-                android.view.KeyEvent.KEYCODE_VOLUME_UP -> {
-                    if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                        kurei.plait.app.player.VolumeShortcutRecorderBus.emit(kurei.plait.app.player.VolumeStep.UP)
-                    }
-                    return true
+        val isVolUp = event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP
+        val isVolDown = event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+        if (isVolUp || isVolDown) {
+            val step = if (isVolUp) kurei.plait.app.player.VolumeStep.UP else kurei.plait.app.player.VolumeStep.DOWN
+            if (kurei.plait.app.player.VolumeShortcutRecorderBus.isRecording) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    kurei.plait.app.player.VolumeShortcutRecorderBus.emit(step)
                 }
-                android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                    if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                        kurei.plait.app.player.VolumeShortcutRecorderBus.emit(kurei.plait.app.player.VolumeStep.DOWN)
-                    }
-                    return true
-                }
+                return true
+            }
+            if (event.action == android.view.KeyEvent.ACTION_DOWN &&
+                event.repeatCount == 0 &&
+                kurei.plait.app.player.VolumeShortcutStore.masterEnabled.value &&
+                !kurei.plait.app.player.VolumeShortcutStore.screenOffOnly.value
+            ) {
+                kurei.plait.app.player.VolumeShortcutDirectBus.dispatch(step)
             }
         }
         return super.dispatchKeyEvent(event)
