@@ -61,6 +61,24 @@ class MainActivity : ComponentActivity() {
                     LocalStrings provides stringsFor(lang),
                     LocalLayoutDirection provides dir,
                 ) {
+                var termsAccepted by remember {
+                    androidx.compose.runtime.mutableStateOf(
+                        TermsStore.isAccepted(this@MainActivity)
+                    )
+                }
+                if (!termsAccepted) {
+                    TermsDisclaimerScreen(
+                        onAgree = {
+                            TermsStore.setAccepted(this@MainActivity)
+                            termsAccepted = true
+                        },
+                        onDisagreeAndClose = {
+                            finishAndRemoveTask()
+                        },
+                    )
+                    return@CompositionLocalProvider
+                }
+
                 val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 LaunchedEffect(Unit) {
                     if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)

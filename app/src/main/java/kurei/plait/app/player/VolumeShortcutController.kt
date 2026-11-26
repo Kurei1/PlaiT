@@ -44,7 +44,9 @@ class VolumeShortcutController(
     private var sequenceStartMs = 0L
     private var lastStepMs = 0L
     private var lastStepDir: VolumeStep? = null
+    private var sameDirFastCount = 0
     private var holdingVolume = false
+    private var lastObservedVolume = -1
     private var initialVolume = -1
     private var ignoreRestoreUntilMs = 0L
     private var pendingTrigger: Runnable? = null
@@ -59,8 +61,12 @@ class VolumeShortcutController(
             if (stream != AudioManager.STREAM_MUSIC) return
 
             val newVol = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
-            val prevVol = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
-            if (newVol < 0 || prevVol < 0 || newVol == prevVol) return
+            val rawPrev = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
+            if (newVol < 0) return
+
+            val prevVol = if (rawPrev >= 0) rawPrev else lastObservedVolume
+            lastObservedVolume = newVol
+            if (prevVol < 0 || newVol == prevVol) return
 
             val now = SystemClock.elapsedRealtime()
             if (now < ignoreRestoreUntilMs) return
@@ -77,6 +83,7 @@ class VolumeShortcutController(
 
     fun start() {
         VolumeShortcutStore.ensureLoaded(context)
+        lastObservedVolume = runCatching { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrDefault(-1)
         if (registered) return
         val volFilter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
         ContextCompat.registerReceiver(context, volumeReceiver, volFilter, ContextCompat.RECEIVER_EXPORTED)
@@ -102,6 +109,7 @@ class VolumeShortcutController(
         sequenceStartMs = 0L
         lastStepMs = 0L
         lastStepDir = null
+        sameDirFastCount = 0
         holdingVolume = false
         initialVolume = -1
     }
@@ -111,19 +119,27 @@ class VolumeShortcutController(
 
         val gapSinceLast = if (lastStepMs > 0L) nowMs - lastStepMs else Long.MAX_VALUE
 
-        // Hold-to-volume rejection: continuous same-direction repeats (< 95ms) mean the user is holding volume
-        if (lastStepDir == step && gapSinceLast < 95L) {
-            holdingVolume = true
-            buffer.clear()
-            lastStepMs = nowMs
-            return
+        // Hold-to-volume rejection: only trigger hold mode after 3+ consecutive rapid (< 85ms) same-direction repeats
+        // so fast intentional 2-taps (like ↑ ↑ in ↓ ↑ ↑) are NEVER rejected!
+        if (lastStepDir == step && gapSinceLast < 85L) {
+            sameDirFastCount++
+            if (sameDirFastCount >= 3) {
+                holdingVolume = true
+                buffer.clear()
+                lastStepMs = nowMs
+                return
+            }
+        } else {
+            sameDirFastCount = 1
         }
+
         if (holdingVolume) {
-            if (gapSinceLast < 320L && lastStepDir == step) {
+            if (gapSinceLast < 280L && lastStepDir == step) {
                 lastStepMs = nowMs
                 return
             }
             holdingVolume = false
+            sameDirFastCount = 1
         }
 
         val maxGapMs = VolumeShortcutStore.maxStepGapMs.value
@@ -183,6 +199,7 @@ class VolumeShortcutController(
         // Rule: always reset volume back to its initial state automatically!
         if (restoreVol >= 0) {
             ignoreRestoreUntilMs = SystemClock.elapsedRealtime() + 450L
+            lastObservedVolume = restoreVol
             runCatching {
                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, restoreVol, 0)
             }
