@@ -1,5 +1,10 @@
 <div align="center">
 
+<p dir="rtl">
+  <strong>بسم الله الرحمان الرحيم</strong><br />
+  اللهم علمنا ما ينفعنا، وانفعنا بما علمتنا، وزدنا علما
+</p>
+
 # PlaiT
 
 **Local YouTube & SoundCloud Playlist Organizer & Audio Player for Android**
