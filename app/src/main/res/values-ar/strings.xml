@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PlaiT</string>
+    <string name="notifications_title">الإشعارات</string>
+    <string name="notifications_muted_desc">تم كتم التنبيهات المنبثقة</string>
+    <string name="notifications_active_desc">التنبيهات مفعلة للإعلانات الجديدة</string>
+    <string name="no_notifications_yet">لا توجد إشعارات حتى الآن</string>
+    <string name="clear_all">مسح الكل</string>
+    <string name="download_update">تحميل التحديث</string>
+</resources>

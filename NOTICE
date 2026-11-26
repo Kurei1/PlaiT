@@ -1,0 +1,12 @@
+PlaiT — Third-Party Software Credits
+
+PlaiT is distributed under the GNU General Public License v3.0 (see LICENSE).
+
+This project makes use of the following open-source libraries:
+- NewPipeExtractor (TeamNewPipe) — GNU GPLv3
+- AndroidX, Jetpack Compose, Media3, and Room — Apache License 2.0
+- OkHttp (Square) — Apache License 2.0
+- Coil 3 — Apache License 2.0
+- Reorderable — Apache License 2.0
+- Kotlin Coroutines — Apache License 2.0
+- Firebase Android SDK — Apache License 2.0

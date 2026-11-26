@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PlaiT</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_muted_desc">Toast alerts are muted</string>
+    <string name="notifications_active_desc">Alerts active for new announcements</string>
+    <string name="no_notifications_yet">No notifications yet</string>
+    <string name="clear_all">Clear All</string>
+    <string name="download_update">Download Update</string>
+</resources>
