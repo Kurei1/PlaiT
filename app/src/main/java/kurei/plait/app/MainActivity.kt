@@ -195,22 +195,18 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        val isVolUp = event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP
-        val isVolDown = event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
-        if (isVolUp || isVolDown) {
-            val step = if (isVolUp) kurei.plait.app.player.VolumeStep.UP else kurei.plait.app.player.VolumeStep.DOWN
-            if (kurei.plait.app.player.VolumeShortcutRecorderBus.isRecording) {
+        // While recording a shortcut, swallow the volume keys (no volume change) and feed the recorder.
+        if (kurei.plait.app.player.VolumeShortcutRecorderBus.isRecording) {
+            val step = when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_VOLUME_UP -> kurei.plait.app.player.VolumeStep.UP
+                android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> kurei.plait.app.player.VolumeStep.DOWN
+                else -> null
+            }
+            if (step != null) {
                 if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                     kurei.plait.app.player.VolumeShortcutRecorderBus.emit(step)
                 }
                 return true
-            }
-            if (event.action == android.view.KeyEvent.ACTION_DOWN &&
-                event.repeatCount == 0 &&
-                kurei.plait.app.player.VolumeShortcutStore.masterEnabled.value &&
-                !kurei.plait.app.player.VolumeShortcutStore.screenOffOnly.value
-            ) {
-                kurei.plait.app.player.VolumeShortcutDirectBus.dispatch(step)
             }
         }
         return super.dispatchKeyEvent(event)

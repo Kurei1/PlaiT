@@ -44,6 +44,7 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var keyframes: KeyframeController? = null
     private var volumeShortcuts: VolumeShortcutController? = null
+    private var audioFocus: PlaitAudioFocusController? = null
     @Volatile private var blurredIds: Set<String> = emptySet()
     @Volatile private var currentVideoId: String? = null
     @Volatile private var currentArtworkUri: Uri? = null
@@ -166,7 +167,7 @@ class PlaybackService : MediaSessionService() {
                     .setUsage(C.USAGE_MEDIA)
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .build(),
-                /* handleAudioFocus = */ true,
+                /* handleAudioFocus = */ false,
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -272,16 +273,23 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        audioFocus = PlaitAudioFocusController(
+            context = this,
+            player = player,
+            onPromoteForeground = {
+                runCatching {
+                    androidx.core.content.ContextCompat.startForegroundService(
+                        this@PlaybackService,
+                        Intent(this@PlaybackService, PlaybackService::class.java),
+                    )
+                }
+            },
+        ).also { it.start() }
         keyframes = KeyframeController(player, dao, scope)
-        val volController = VolumeShortcutController(this, player, dao, scope)
-        val sessionPlayer = ScreenOffVolumeForwardingPlayer(player, this, volController)
-        volController.onRemoteVolumeModeChanged = { active ->
-            sessionPlayer.setRemoteVolumeActive(active)
-        }
-        session = MediaSession.Builder(this, sessionPlayer)
+        session = MediaSession.Builder(this, player)
             .setBitmapLoader(bitmapLoader)
             .build()
-        volumeShortcuts = volController.also { it.start() }
+        volumeShortcuts = VolumeShortcutController(this, player, dao, scope).also { it.start() }
 
         scope.launch {
             app.settings.limitReached.collectLatest { action ->
@@ -359,6 +367,8 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         volumeShortcuts?.release()
         volumeShortcuts = null
+        audioFocus?.release()
+        audioFocus = null
         keyframes?.release()
         scope.cancel()
         session?.run {

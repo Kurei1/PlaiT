@@ -72,20 +72,6 @@ object VolumeShortcutRecorderBus {
     }
 }
 
-/**
- * Direct 0ms hardware key bridge from MainActivity.dispatchKeyEvent to VolumeShortcutController
- * when the screen is ON and "Screen Off Only" is disabled, avoiding Android 14+ broadcast coalescing.
- */
-object VolumeShortcutDirectBus {
-    @Volatile
-    var listener: ((VolumeStep) -> Unit)? = null
-
-    fun dispatch(step: VolumeStep): Boolean {
-        val l = listener ?: return false
-        l.invoke(step)
-        return true
-    }
-}
 
 object VolumeShortcutStore {
     const val MAX_WINDOW_MS = 10_000L
