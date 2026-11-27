@@ -1093,6 +1093,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         downloader.prepare(track.title, listOf(track))
     }
 
+    fun deleteDownloadedTracks(videoIds: Collection<String>) {
+        if (videoIds.isEmpty()) return
+        viewModelScope.launch {
+            val count = downloader.deleteDownloadedTracks(videoIds)
+            if (count > 0) {
+                _messages.tryEmit(
+                    vmTr(
+                        "Deleted $count downloaded track(s)",
+                        "$count titre(s) téléchargé(s) supprimé(s)",
+                        "تم حذف $count من المقاطع المحمّلة",
+                    )
+                )
+            }
+        }
+    }
+
     fun prepareDownloadSingleVideo(track: kurei.plait.app.data.remote.RemoteTrack) {
         val entity = kurei.plait.app.data.local.TrackEntity(
             id = 0, playlistId = "", videoId = track.videoId, title = track.title,

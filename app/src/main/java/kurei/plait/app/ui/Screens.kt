@@ -1338,6 +1338,7 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
     var hideUndownloaded by remember(offlineMode) { mutableStateOf(offlineMode) }
     var trackQuery by remember { mutableStateOf("") }
     var selectedTrackIds by remember { mutableStateOf<Set<Long>?>(null) }
+    var confirmDeleteDownloads by remember { mutableStateOf<List<kurei.plait.app.data.local.TrackEntity>?>(null) }
     var needDownloadTrack by remember { mutableStateOf<kurei.plait.app.data.local.TrackEntity?>(null) }
     var addTrackToOther by remember { mutableStateOf<kurei.plait.app.data.local.TrackEntity?>(null) }
     val downloadSession by vm.downloader.session.collectAsState()
@@ -1372,7 +1373,9 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
             val selTracks = selectedTrackIds
             if (selTracks != null) {
                 val allSelectableIds = rows.map { it.track.id }
-                val downloadableSelected = rows.filter { it.track.id in selTracks && !it.track.videoId.startsWith("local_") }.map { it.track }
+                val selectedNonLocal = rows.filter { it.track.id in selTracks && !it.track.videoId.startsWith("local_") }.map { it.track }
+                val undownloadedSelected = selectedNonLocal.filter { it.videoId !in downloadedIds }
+                val downloadedSelected = selectedNonLocal.filter { it.videoId in downloadedIds }
                 TopAppBar(
                     title = { Text(tr("${selTracks.size} selected", "${selTracks.size} sélectionné(s)", "تم تحديد ${selTracks.size}")) },
                     navigationIcon = {
@@ -1384,25 +1387,36 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                         IconButton({
                             selectedTrackIds = if (selTracks.size == allSelectableIds.size) emptySet() else allSelectableIds.toSet()
                         }) { Icon(Icons.Default.SelectAll, tr("Select all", "Tout sélectionner", "تحديد الكل")) }
-                        if (downloadableSelected.isNotEmpty()) {
+                        if (undownloadedSelected.isNotEmpty()) {
                             IconButton({
                                 val queueTitle = playlist?.let {
                                     if (it.playlistId == kurei.plait.app.data.PlaitRepository.FAVOURITES_PLAYLIST_ID && it.title == "Favourites") {
                                         trLang(appLang, "Favourites", "Favoris", "المفضلة")
                                     } else it.title
                                 } ?: trLang(appLang, "Selected", "Sélection", "المحدد")
-                                vm.downloader.enqueueTracks(queueTitle, downloadableSelected, openDialog = true)
+                                vm.downloader.enqueueTracks(queueTitle, undownloadedSelected, openDialog = true)
                                 toast(
                                     ctx,
                                     trLang(
                                         appLang,
-                                        "Added ${downloadableSelected.size} track(s) to download queue",
-                                        "${downloadableSelected.size} titre(s) ajouté(s) à la file de téléchargement",
-                                        "تمت إضافة ${downloadableSelected.size} مقاطع إلى قائمة التنزيل",
+                                        "Added ${undownloadedSelected.size} track(s) to download queue",
+                                        "${undownloadedSelected.size} titre(s) ajouté(s) à la file de téléchargement",
+                                        "تمت إضافة ${undownloadedSelected.size} مقاطع إلى قائمة التنزيل",
                                     ),
                                 )
                                 selectedTrackIds = null
                             }) { Icon(Icons.Default.Download, tr("Download selected", "Télécharger la sélection", "تنزيل المحدد")) }
+                        }
+                        if (downloadedSelected.isNotEmpty()) {
+                            IconButton({
+                                confirmDeleteDownloads = downloadedSelected
+                            }) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    tr("Delete downloaded", "Supprimer les téléchargements", "حذف المحمّل"),
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
                         }
                     },
                 )
@@ -1712,6 +1726,42 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                 }) { Text(tr("Download", "Télécharger", "تنزيل")) }
             },
             dismissButton = { TextButton({ needDownloadTrack = null }) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
+        )
+    }
+
+    confirmDeleteDownloads?.let { tracksToDelete ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteDownloads = null },
+            title = { Text(tr("Delete downloaded files?", "Supprimer les téléchargements ?", "حذف الملفات المحمّلة؟")) },
+            text = {
+                Text(
+                    tr(
+                        "Remove ${tracksToDelete.size} downloaded track(s) from device storage? They will remain in your playlist.",
+                        "Supprimer ${tracksToDelete.size} titre(s) téléchargé(s) du stockage de l'appareil ? Ils resteront dans votre playlist.",
+                        "إزالة ${tracksToDelete.size} مقاطع محمّلة من ذاكرة الجهاز؟ ستبقى موجودة في قائمة التشغيل.",
+                    ),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        vm.deleteDownloadedTracks(tracksToDelete.map { it.videoId })
+                        confirmDeleteDownloads = null
+                        selectedTrackIds = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text(tr("Delete", "Supprimer", "حذف"))
+                }
+            },
+            dismissButton = {
+                TextButton({ confirmDeleteDownloads = null }) {
+                    Text(tr("Cancel", "Annuler", "إلغاء"))
+                }
+            },
         )
     }
 

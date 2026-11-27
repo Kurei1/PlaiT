@@ -156,6 +156,28 @@ class TrackDownloader(
             File(localPath).exists()
         }
 
+    suspend fun deleteDownloadedTracks(videoIds: Collection<String>): Int =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            var removed = 0
+            for (vid in videoIds.distinct()) {
+                val dl = dao.getDownloaded(vid)
+                if (dl != null) {
+                    if (dl.localPath.startsWith("content://")) {
+                        runCatching { DocumentFile.fromSingleUri(context, Uri.parse(dl.localPath))?.delete() }
+                    } else {
+                        runCatching { File(dl.localPath).delete() }
+                    }
+                    dao.deleteDownloaded(vid)
+                    removed++
+                }
+                resolvedCache.remove(vid)
+                offlineDir.listFiles()
+                    ?.filter { it.name.startsWith("$vid.") && (it.name.endsWith(".part") || it.name.endsWith(".chunks")) }
+                    ?.forEach { it.delete() }
+            }
+            removed
+        }
+
     private fun fetchAndStoreSize(videoId: String): Long {
         val existing = kotlinx.coroutines.runBlocking { dao.getDownloaded(videoId) }
         if (existing != null && existsDownloaded(existing.localPath)) {
