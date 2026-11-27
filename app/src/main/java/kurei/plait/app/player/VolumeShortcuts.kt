@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kurei.plait.app.data.AppLanguage
+import kurei.plait.app.ui.trLang
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -37,6 +39,30 @@ enum class ShortcutActionType(
     TOGGLE_SHUFFLE("toggle_shuffle", "Toggle Shuffle", "Turn shuffle mode on or off"),
     TOGGLE_LOOP("toggle_loop", "Toggle Loop", "Cycle repeat mode (Off / All / One)"),
     PLAY_PLAYLIST("play_playlist", "Play Specific Playlist", "Start playing a chosen playlist", isBuiltIn = false);
+
+    fun localizedTitle(lang: AppLanguage): String = when (this) {
+        NEXT -> trLang(lang, "Next Track", "Piste suivante", "المقطع التالي")
+        PREVIOUS -> trLang(lang, "Previous Track", "Piste précédente", "المقطع السابق")
+        PLAY_PAUSE -> trLang(lang, "Play / Pause", "Lecture / Pause", "تشغيل / إيقاف مؤقت")
+        SKIP_FORWARD -> trLang(lang, "Skip Forward", "Avancer", "تقديم للأمام")
+        SKIP_BACKWARD -> trLang(lang, "Go Back", "Reculer", "إرجاع للخلف")
+        CHANGE_SPEED -> trLang(lang, "Change Speed", "Changer la vitesse", "تغيير السرعة")
+        TOGGLE_SHUFFLE -> trLang(lang, "Toggle Shuffle", "Mode aléatoire", "تبديل التشغيل العشوائي")
+        TOGGLE_LOOP -> trLang(lang, "Toggle Loop", "Mode répétition", "تبديل التكرار")
+        PLAY_PLAYLIST -> trLang(lang, "Play Specific Playlist", "Lire une playlist spécifique", "تشغيل قائمة محددة")
+    }
+
+    fun localizedDescription(lang: AppLanguage): String = when (this) {
+        NEXT -> trLang(lang, "Skip to the next track in queue", "Passer à la piste suivante dans la file", "الانتقال إلى المقطع التالي في قائمة الانتظار")
+        PREVIOUS -> trLang(lang, "Go back to the previous track", "Revenir à la piste précédente", "العودة إلى المقطع السابق")
+        PLAY_PAUSE -> trLang(lang, "Toggle audio playback", "Basculer la lecture audio", "تبديل تشغيل أو إيقاف الصوت")
+        SKIP_FORWARD -> trLang(lang, "Jump forward by a custom number of seconds", "Avancer d'un nombre de secondes personnalisé", "القفز للأمام بعدد مخصص من الثواني")
+        SKIP_BACKWARD -> trLang(lang, "Rewind by a custom number of seconds", "Reculer d'un nombre de secondes personnalisé", "الرجوع للخلف بعدد مخصص من الثواني")
+        CHANGE_SPEED -> trLang(lang, "Cycle or set a specific playback speed", "Alterner ou définir une vitesse de lecture", "التبديل بين سرعات التشغيل أو تحديد سرعة معينة")
+        TOGGLE_SHUFFLE -> trLang(lang, "Turn shuffle mode on or off", "Activer ou désactiver le mode aléatoire", "تفعيل أو إيقاف الوضع العشوائي")
+        TOGGLE_LOOP -> trLang(lang, "Cycle repeat mode (Off / All / One)", "Alterner le mode de répétition (Désactivé / Tout / Un)", "التبديل بين أوضاع التكرار (إيقاف / الكل / واحد)")
+        PLAY_PLAYLIST -> trLang(lang, "Start playing a chosen playlist", "Lancer la lecture d'une playlist choisie", "بدء تشغيل قائمة تشغيل مختارة")
+    }
 
     companion object {
         fun fromCode(code: String): ShortcutActionType? =

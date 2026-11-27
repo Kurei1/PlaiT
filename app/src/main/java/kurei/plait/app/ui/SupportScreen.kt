@@ -82,14 +82,18 @@ fun SupportTenDayDialog(
         },
         title = {
             Text(
-                "Enjoying PlaiT?",
+                tr("Enjoying PlaiT?", "Vous aimez PlaiT ?", "هل تستمتع بـ PlaiT؟"),
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
         },
         text = {
             Text(
-                "You've been using PlaiT for 10 days! If you're enjoying the app, you can support it on Ko-fi or leave a review for the project page. (This only pops up once.)",
+                tr(
+                    "You've been using PlaiT for 10 days! If you're enjoying the app, you can support it on Ko-fi or leave a review for the project page. (This only pops up once.)",
+                    "Cela fait 10 jours que vous utilisez PlaiT ! Si l'application vous plaît, vous pouvez la soutenir sur Ko-fi ou laisser un avis pour la page du projet. (Ce message ne s'affiche qu'une seule fois.)",
+                    "لقد مرّت 10 أيام على استخدامك لـ PlaiT! إذا أعجبك التطبيق، يمكنك دعمه عبر Ko-fi أو ترك تقييم لصفحة المشروع. (تظهر هذه الرسالة مرة واحدة فقط.)",
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -102,12 +106,12 @@ fun SupportTenDayDialog(
             ) {
                 Icon(Icons.Default.Favorite, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Support PlaiT", fontWeight = FontWeight.Bold)
+                Text(tr("Support PlaiT", "Soutenir PlaiT", "ادعم PlaiT"), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Not now")
+                Text(tr("Not now", "Pas maintenant", "ليس الآن"))
             }
         },
     )
@@ -143,9 +147,17 @@ fun SupportPage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.onBackground)
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = tr("Back", "Retour", "رجوع"),
+                    tint = colors.onBackground,
+                )
             }
-            Text("Support PlaiT", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                tr("Support PlaiT", "Soutenir PlaiT", "ادعم PlaiT"),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
         }
 
         Column(
@@ -179,16 +191,26 @@ fun SupportPage(
                         )
                     }
                     Text(
-                        "A Note from Kurei",
+                        tr("A Note from Kurei", "Un mot de Kurei", "رسالة من Kurei"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        "I built this app because I was ragebaited by some other apps, so I hope this one doesn't ragebait you too. I tried my best to put some time into it while studying. I wanted to go further and add more things, but I was afraid I was just hyped and would complicate things for myself in the future — plus, I don't even have the funds to support basic hosting (\$0 on my PayPal since the day I made it).\n\n" +
-                            "Anyway, this message was originally written by AI since I'm just a vibe debugger (more accurate than vibe coder, because I know 0 code), but I wanted to at least leave something myself — which is this message.\n\n" +
-                            "Anyway, I really appreciate you using my app. It would mean a lot to me if you left a review (it'll be published on my webpage). I'll try my best to keep this app updated and working. If you've got any ideas, just let me know — though I might reply late since I work alone. I talked way too much, I know, but I'll just leave it as is — I mean, if you weren't interested, you wouldn't have reached this point.\n\n" +
-                            "Again, glad you're using this app. Kurei was here. See ya!",
+                        tr(
+                            en = "I built this app because I was ragebaited by some other apps, so I hope this one doesn't ragebait you too. I tried my best to put some time into it while studying. I wanted to go further and add more things, but I was afraid I was just hyped and would complicate things for myself in the future — plus, I don't even have the funds to support basic hosting (\$0 on my PayPal since the day I made it).\n\n" +
+                                "Anyway, this message was originally written by AI since I'm just a vibe debugger (more accurate than vibe coder, because I know 0 code), but I wanted to at least leave something myself — which is this message.\n\n" +
+                                "Anyway, I really appreciate you using my app. It would mean a lot to me if you left a review (it'll be published on my webpage). I'll try my best to keep this app updated and working. If you've got any ideas, just let me know — though I might reply late since I work alone. I talked way too much, I know, but I'll just leave it as is — I mean, if you weren't interested, you wouldn't have reached this point.\n\n" +
+                                "Again, glad you're using this app. Kurei was here. See ya!",
+                            fr = "J'ai créé cette appli parce que d'autres applis m'ont carrément ragebait, alors j'espère que celle-ci ne vous fera pas rager à votre tour. J'ai fait de mon mieux pour y consacrer du temps en parallèle de mes études. Je voulais aller plus loin et ajouter plus de choses, mais j'avais peur de juste m'emballer et de me compliquer la vie pour la suite — et en plus, je n'ai même pas le budget pour payer un hébergement de base (0 \$ sur mon PayPal depuis le jour où je l'ai ouvert).\n\n" +
+                                "Bref, à la base ce message avait été écrit par une IA vu que je ne suis qu'un « vibe debugger » (plus précis que « vibe coder », parce que j'y connais 0 en code), mais je tenais au moins à écrire un truc moi-même — c'est-à-dire ce message.\n\n" +
+                                "En tout cas, ça me fait vraiment plaisir que vous utilisiez mon appli. Ça compterait énormément pour moi si vous laissiez un avis (il sera publié sur ma page web). Je ferai de mon mieux pour garder l'appli à jour et fonctionnelle. Si vous avez des idées, dites-le-moi — même si je risque de répondre un peu tard vu que je bosse tout seul. J'ai beaucoup trop parlé, je sais, mais je laisse ça tel quel — après tout, si ça ne vous intéressait pas, vous n'auriez pas lu jusqu'ici.\n\n" +
+                                "Encore une fois, ravi que vous utilisiez cette appli. Kurei était là. À plus !",
+                            ar = "صنعت هذا التطبيق لأن بعض التطبيقات الأخرى استفزّتني بصراحة (ragebait)، فأتمنى ألا يستفزّك هذا التطبيق أنت أيضاً! حاولت قدر المستطاع أن أخصص له بعض الوقت أثناء دراستي. أردت أن أذهب أبعد وأضيف أشياء أكثر، لكنني خشيت أن أكون مجرد متحمس زيادة عن اللزوم وأعقّد الأمور على نفسي مستقبلاً — هذا غير أنني لا أملك حتى تكلفة استضافة بسيطة (رصيدي 0 دولار على PayPal منذ اليوم الذي أنشأته فيه).\n\n" +
+                                "على كل حال، كانت هذه الرسالة في الأصل مكتوبة بالذكاء الاصطناعي لأنني مجرد «vibe debugger» (أدق من «vibe coder»، لأن خبرتي في البرمجة صفر حرفياً)، لكنني أردت على الأقل أن أترك شيئاً كتبته بنفسي — وهو هذه الرسالة.\n\n" +
+                                "عموماً، أقدّر جداً استخدامك لتطبيقي. سيعني لي الكثير لو تركت تقييماً (سيُنشر على صفحتي في الويب). سأبذل قصارى جهدي لإبقاء التطبيق محدّثاً ويعمل بشكل جيد. وإذا كانت لديك أي أفكار، أخبرني بها فقط — وإن كنت قد أتأخر في الرد لأنني أعمل بمفردي. أعلم أنني أطلت الكلام كثيراً، لكنني سأتركه كما هو — أعني، لو لم تكن مهتماً لما وصلت بالقراءة إلى هنا أصلاً.\n\n" +
+                                "مرّة أخرى، سعيد باستخدامك لهذا التطبيق. Kurei مرّ من هنا. أراك لاحقاً!",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         textAlign = TextAlign.Start,
@@ -220,9 +242,17 @@ fun SupportPage(
                         Icon(Icons.Default.Coffee, null, tint = KofiCoral, modifier = Modifier.size(22.dp))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Support on Ko-fi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "Buy me a coffee to help keep PlaiT updated",
+                            tr("Support on Ko-fi", "Soutenir sur Ko-fi", "الدعم عبر Ko-fi"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            tr(
+                                "Buy me a coffee to help keep PlaiT updated",
+                                "Offrez-moi un café pour aider à maintenir PlaiT à jour",
+                                "اشترِ لي قهوة للمساعدة في إبقاء PlaiT محدّثاً",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
@@ -255,14 +285,30 @@ fun SupportPage(
                         Icon(Icons.Default.Public, null, tint = WebCyan, modifier = Modifier.size(22.dp))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Project Page & Reviews", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "Visit the PlaiT website & see community reviews",
+                            tr("Project Page & Reviews", "Page du projet & Avis", "صفحة المشروع والتقييمات"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            tr(
+                                "Visit the PlaiT website & see community reviews",
+                                "Visitez le site de PlaiT et découvrez les avis de la communauté",
+                                "زُر موقع PlaiT واطّلع على تقييمات المجتمع",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
                         Text("kurei.kureiuser.workers.dev", fontSize = 11.sp, color = WebCyan, fontWeight = FontWeight.Medium)
-                        Text("(LoL I don't even have a domain)", fontSize = 10.5.sp, color = colors.onSurfaceVariant)
+                        Text(
+                            tr(
+                                "(LoL I don't even have a domain)",
+                                "(MDR je n'ai même pas de nom de domaine)",
+                                "(لول، لا أملك حتى نطاقاً خاصاً)",
+                            ),
+                            fontSize = 10.5.sp,
+                            color = colors.onSurfaceVariant,
+                        )
                     }
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = WebCyan, modifier = Modifier.size(18.dp))
                 }
@@ -291,9 +337,17 @@ fun SupportPage(
                         Icon(Icons.Default.RateReview, null, tint = colors.primary, modifier = Modifier.size(22.dp))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Write a Review", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Send a Review via Feedback — featured reviews appear on the project page!",
+                            tr("Write a Review", "Écrire un avis", "اكتب تقييماً"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            tr(
+                                "Send a Review via Feedback — featured reviews appear on the project page!",
+                                "Envoyez un avis via Support & Avis — les avis sélectionnés s'affichent sur la page du projet !",
+                                "أرسل تقييماً عبر صفحة الملاحظات — التقييمات المميزة تظهر في صفحة المشروع!",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )

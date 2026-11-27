@@ -54,10 +54,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by vm.settings.theme.collectAsState()
             val lang by vm.settings.language.collectAsState()
-            val dir = if (resolvedLanguage(lang) == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
+            val resolvedLang = resolvedLanguage(lang)
+            val dir = if (resolvedLang == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
 
             PlaiTTheme(themeMode) {
                 CompositionLocalProvider(
+                    LocalAppLanguage provides resolvedLang,
                     LocalStrings provides stringsFor(lang),
                     LocalLayoutDirection provides dir,
                 ) {
@@ -68,7 +70,8 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!termsAccepted) {
                     TermsDisclaimerScreen(
-                        onAgree = {
+                        onAgree = { chosenLang ->
+                            if (chosenLang != null) vm.settings.setLanguage(chosenLang)
                             TermsStore.setAccepted(this@MainActivity)
                             termsAccepted = true
                         },
@@ -162,7 +165,15 @@ class MainActivity : ComponentActivity() {
                         onDone = { dontRemindNext ->
                             if (dontRemindNext) vm.settings.setDontRemindMobileData(true)
                             dismissedMobileDialog = true
-                            toast(this@MainActivity, "You can always change this from Settings")
+                            toast(
+                                this@MainActivity,
+                                trLang(
+                                    lang,
+                                    "You can always change this from Settings",
+                                    "Vous pouvez toujours modifier cela dans les Paramètres",
+                                    "يمكنك تغيير هذا دائماً من الإعدادات",
+                                ),
+                            )
                         },
                     )
                 } else {

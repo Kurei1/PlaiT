@@ -170,3 +170,18 @@ fun stringsFor(lang: AppLanguage): UiStrings = when (resolvedLanguage(lang)) {
 }
 
 val LocalStrings = staticCompositionLocalOf { stringsFor(AppLanguage.EN) }
+val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.EN }
+
+@androidx.compose.runtime.Composable
+@androidx.compose.runtime.ReadOnlyComposable
+fun tr(en: String, fr: String, ar: String): String = when (LocalAppLanguage.current) {
+    AppLanguage.AR -> ar
+    AppLanguage.FR -> fr
+    else -> en
+}
+
+fun trLang(lang: AppLanguage, en: String, fr: String, ar: String): String = when (resolvedLanguage(lang)) {
+    AppLanguage.AR -> ar
+    AppLanguage.FR -> fr
+    else -> en
+}

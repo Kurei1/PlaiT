@@ -30,7 +30,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -337,89 +339,93 @@ fun PlaybackBar(state: PlayerUiState?, vm: MainViewModel) {
                     )
                 }
 
-                IconButton(
-                    onClick = { state.player.seekToPrevious() },
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        Icons.Default.SkipPrevious,
-                        contentDescription = "Previous",
-                        tint = Color.White.copy(alpha = 0.88f),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-
-                Spacer(Modifier.width(2.dp))
-
-                // Mini Dark Glossy Luminous Play / Pause Orb (matches FullPlayerSheet)
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .drawBehind {
-                            drawCircle(
-                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                    colors = listOf(
-                                        palette.c2.copy(alpha = 0.48f),
-                                        palette.c1.copy(alpha = 0.18f),
-                                        Color.Transparent,
-                                    ),
-                                    radius = size.minDimension * 0.92f,
-                                ),
-                                radius = size.minDimension * 0.92f,
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { state.player.seekToPrevious() },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.SkipPrevious,
+                                contentDescription = tr("Previous", "Précédent", "السابق"),
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(22.dp),
                             )
                         }
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                colors = listOf(Color(0xFF28252E), Color(0xFF0E0C12)),
+
+                        Spacer(Modifier.width(2.dp))
+
+                        // Mini Dark Glossy Luminous Play / Pause Orb (matches FullPlayerSheet)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .drawBehind {
+                                    drawCircle(
+                                        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                            colors = listOf(
+                                                palette.c2.copy(alpha = 0.48f),
+                                                palette.c1.copy(alpha = 0.18f),
+                                                Color.Transparent,
+                                            ),
+                                            radius = size.minDimension * 0.92f,
+                                        ),
+                                        radius = size.minDimension * 0.92f,
+                                    )
+                                }
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        colors = listOf(Color(0xFF28252E), Color(0xFF0E0C12)),
+                                    )
+                                )
+                                .border(
+                                    1.dp,
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.42f),
+                                            palette.c2.copy(alpha = 0.25f),
+                                            Color.White.copy(alpha = 0.08f),
+                                        ),
+                                    ),
+                                    androidx.compose.foundation.shape.CircleShape,
+                                )
+                                .clickable {
+                                    if (state.player.playWhenReady) state.player.pause() else state.player.play()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (state.loading) {
+                                CircularProgressIndicator(
+                                    Modifier.size(18.dp),
+                                    strokeWidth = 2.2.dp,
+                                    color = Color.White,
+                                )
+                            } else {
+                                Icon(
+                                    if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = tr("Play/Pause", "Lecture/Pause", "تشغيل/إيقاف مؤقت"),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(2.dp))
+
+                        IconButton(
+                            onClick = { state.player.seekToNext() },
+                            enabled = state.player.hasNextMediaItem(),
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                Icons.Default.SkipNext,
+                                contentDescription = tr("Next", "Suivant", "التالي"),
+                                tint = if (state.player.hasNextMediaItem()) Color.White.copy(alpha = 0.88f)
+                                else Color.White.copy(alpha = 0.30f),
+                                modifier = Modifier.size(22.dp),
                             )
-                        )
-                        .border(
-                            1.dp,
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.42f),
-                                    palette.c2.copy(alpha = 0.25f),
-                                    Color.White.copy(alpha = 0.08f),
-                                ),
-                            ),
-                            androidx.compose.foundation.shape.CircleShape,
-                        )
-                        .clickable {
-                            if (state.player.playWhenReady) state.player.pause() else state.player.play()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (state.loading) {
-                        CircularProgressIndicator(
-                            Modifier.size(18.dp),
-                            strokeWidth = 2.2.dp,
-                            color = Color.White,
-                        )
-                    } else {
-                        Icon(
-                            if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            tint = Color.White,
-                            modifier = Modifier.size(21.dp),
-                        )
+                        }
                     }
-                }
-
-                Spacer(Modifier.width(2.dp))
-
-                IconButton(
-                    onClick = { state.player.seekToNext() },
-                    enabled = state.player.hasNextMediaItem(),
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    Icon(
-                        Icons.Default.SkipNext,
-                        contentDescription = "Next",
-                        tint = if (state.player.hasNextMediaItem()) Color.White.copy(alpha = 0.88f)
-                        else Color.White.copy(alpha = 0.30f),
-                        modifier = Modifier.size(22.dp),
-                    )
                 }
             }
 
@@ -545,17 +551,19 @@ fun <K> Modifier.dragSelectOnCheckboxes(
     val edgeZonePx = with(density) { 72.dp.toPx() }
     val maxSpeedPx = with(density) { 20.dp.toPx() }
 
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val currentPhysicalRight by rememberUpdatedState(fromEnd xor isRtl)
     val currentEnabled by rememberUpdatedState(enabled)
     val currentKeyToId by rememberUpdatedState(keyToId)
     val currentIsSelected by rememberUpdatedState(isSelected)
     val currentOnSetSelected by rememberUpdatedState(onSetSelected)
 
-    return this.pointerInput(listState, fromEnd) {
+    return this.pointerInput(listState, fromEnd, isRtl) {
         coroutineScope {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val wasEnabledAtDown = currentEnabled
-                val inZone = if (fromEnd) down.position.x >= size.width - hotspotPx else down.position.x <= hotspotPx
+                val inZone = if (currentPhysicalRight) down.position.x >= size.width - hotspotPx else down.position.x <= hotspotPx
                 if (wasEnabledAtDown && !inZone) return@awaitEachGesture
 
                 val slop = viewConfiguration.touchSlop

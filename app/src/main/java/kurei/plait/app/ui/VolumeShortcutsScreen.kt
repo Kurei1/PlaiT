@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kurei.plait.app.data.AppLanguage
 import kurei.plait.app.data.local.PlaylistSummary
 import kurei.plait.app.player.ShortcutActionType
 import kurei.plait.app.player.VolumeShortcut
@@ -49,6 +50,7 @@ fun VolumeShortcutsScreen(
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val appLang = LocalAppLanguage.current
     val colors = MaterialTheme.colorScheme
     BackHandler(onBack = onBack)
 
@@ -83,14 +85,30 @@ fun VolumeShortcutsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.onBackground)
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = tr("Back", "Retour", "رجوع"),
+                        tint = colors.onBackground,
+                    )
                 }
-                Column {
-                    Text("Volume Shortcuts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "Control playback with custom volume button patterns",
+                        tr("Volume Shortcuts", "Raccourcis volume", "اختصارات أزرار الصوت"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        tr(
+                            "Control playback with custom volume button patterns",
+                            "Contrôlez la lecture avec des combinaisons de boutons de volume",
+                            "تحكّم في التشغيل عبر أنماط مخصصة لأزرار الصوت",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -99,10 +117,23 @@ fun VolumeShortcutsScreen(
             IconButton(
                 onClick = {
                     VolumeShortcutStore.resetDefaults(ctx)
-                    Toast.makeText(ctx, "Shortcuts reset to defaults", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        ctx,
+                        trLang(
+                            appLang,
+                            "Shortcuts reset to defaults",
+                            "Raccourcis réinitialisés par défaut",
+                            "تمت إعادة الاختصارات إلى الإعدادات الافتراضية",
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 },
             ) {
-                Icon(Icons.Default.RestartAlt, contentDescription = "Reset defaults", tint = colors.onSurfaceVariant)
+                Icon(
+                    Icons.Default.RestartAlt,
+                    contentDescription = tr("Reset defaults", "Réinitialiser par défaut", "إعادة الضبط الافتراضي"),
+                    tint = colors.onSurfaceVariant,
+                )
             }
         }
 
@@ -124,9 +155,17 @@ fun VolumeShortcutsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Enable Volume Shortcuts", fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
                             Text(
-                                "Volume automatically resets to its initial level when a shortcut triggers",
+                                tr("Enable Volume Shortcuts", "Activer les raccourcis volume", "تفعيل اختصارات الصوت"),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.5.sp,
+                            )
+                            Text(
+                                tr(
+                                    "Volume automatically resets to its initial level when a shortcut triggers",
+                                    "Le volume revient automatiquement à son niveau initial lorsqu'un raccourci est déclenché",
+                                    "يعود مستوى الصوت تلقائياً إلى مستواه الأصلي عند تفعيل أي اختصار",
+                                ),
                                 fontSize = 11.5.sp,
                                 color = colors.onSurfaceVariant,
                                 lineHeight = 15.sp,
@@ -146,9 +185,17 @@ fun VolumeShortcutsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text("Only when screen is off", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
                             Text(
-                                "Prevents accidental triggers while using your phone",
+                                tr("Only when screen is off", "Uniquement écran éteint", "فقط عندما تكون الشاشة مغلقة"),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp,
+                            )
+                            Text(
+                                tr(
+                                    "Prevents accidental triggers while using your phone",
+                                    "Évite les déclenchements accidentels pendant l'utilisation du téléphone",
+                                    "يمنع التفعيل غير المقصود أثناء استخدام الهاتف",
+                                ),
                                 fontSize = 11.sp,
                                 color = colors.onSurfaceVariant,
                             )
@@ -162,22 +209,35 @@ fun VolumeShortcutsScreen(
 
                     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.25f))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Max delay between clicks", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Text(
-                            "Slow volume taps or holding volume won't trigger shortcuts",
+                            tr("Max delay between clicks", "Délai max entre les clics", "أقصى مهلة بين الضغطات"),
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                        )
+                        Text(
+                            tr(
+                                "Slow volume taps or holding volume won't trigger shortcuts",
+                                "Les appuis lents ou prolongés ne déclencheront pas de raccourcis",
+                                "الضغطات البطيئة أو الضغط المطوّل لن يفعّل الاختصارات",
+                            ),
                             fontSize = 11.sp,
                             color = colors.onSurfaceVariant,
+                        )
+                        val delayOptions = listOf(
+                            450L to tr("Fast (0.45s)", "Rapide (0,45s)", "سريع (0.45ث)"),
+                            700L to tr("Normal (0.7s)", "Normal (0,7s)", "عادي (0.7ث)"),
+                            1100L to tr("Relaxed (1.1s)", "Souple (1,1s)", "مريح (1.1ث)"),
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            listOf(450L to "Fast (0.45s)", 700L to "Normal (0.7s)", 1100L to "Relaxed (1.1s)").forEach { (ms, lbl) ->
+                            delayOptions.forEach { (ms, lbl) ->
                                 FilterChip(
                                     selected = maxStepGapMs == ms,
                                     enabled = masterEnabled,
                                     onClick = { VolumeShortcutStore.setMaxStepGapMs(ctx, ms) },
-                                    label = { Text(lbl, fontSize = 11.sp) },
+                                    label = { Text(lbl, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -195,7 +255,11 @@ fun VolumeShortcutsScreen(
                     ) {
                         Icon(Icons.Default.Timer, null, tint = colors.primary, modifier = Modifier.size(16.dp))
                         Text(
-                            "Tip: Start patterns with an inverted click (e.g. ↓ ↑ ↑) so everyday volume changes never collide. Finish within 10s; volume auto-resets.",
+                            tr(
+                                "Tip: Start patterns with an inverted click (e.g. ↓ ↑ ↑) so everyday volume changes never collide. Finish within 10s; volume auto-resets.",
+                                "Astuce : Commencez vos séquences par un clic inversé (ex. ↓ ↑ ↑) pour éviter tout conflit avec le volume habituel. Terminez en 10s ; le volume se réinitialise.",
+                                "نصيحة: ابدأ الأنماط بضغطة معاكسة (مثل ↓ ↑ ↑) حتى لا تتعارض مع تغيير الصوت المعتاد. أنهِ النمط خلال 10 ثوانٍ؛ يعود الصوت تلقائياً.",
+                            ),
                             fontSize = 11.sp,
                             color = colors.onSurfaceVariant,
                             lineHeight = 14.sp,
@@ -206,7 +270,7 @@ fun VolumeShortcutsScreen(
 
             // Built-in Actions Section
             Text(
-                "PLAYBACK ACTIONS",
+                tr("PLAYBACK ACTIONS", "ACTIONS DE LECTURE", "إجراءات التشغيل"),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 0.85.sp,
@@ -237,11 +301,16 @@ fun VolumeShortcutsScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "PLAY SPECIFIC PLAYLIST (${playlistShortcuts.size})",
+                    tr(
+                        "PLAY SPECIFIC PLAYLIST (${playlistShortcuts.size})",
+                        "LIRE UNE PLAYLIST SPÉCIFIQUE (${playlistShortcuts.size})",
+                        "تشغيل قائمة محددة (${playlistShortcuts.size})",
+                    ),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 0.85.sp,
                     color = colors.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
                 TextButton(
                     onClick = { isAddingPlaylistShortcut = true },
@@ -249,7 +318,11 @@ fun VolumeShortcutsScreen(
                 ) {
                     Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Add Playlist", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        tr("Add Playlist", "Ajouter une playlist", "إضافة قائمة"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
 
@@ -268,9 +341,17 @@ fun VolumeShortcutsScreen(
                     ) {
                         Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null, tint = colors.primary)
                         Column(Modifier.weight(1f)) {
-                            Text("Add a playlist shortcut", fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
                             Text(
-                                "Assign a custom volume pattern to jump straight into any playlist",
+                                tr("Add a playlist shortcut", "Ajouter un raccourci de playlist", "إضافة اختصار لقائمة تشغيل"),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp,
+                            )
+                            Text(
+                                tr(
+                                    "Assign a custom volume pattern to jump straight into any playlist",
+                                    "Associez une séquence de volume pour lancer directement n'importe quelle playlist",
+                                    "عيّن نمط أزرار صوت مخصصاً لتشغيل أي قائمة مباشرة",
+                                ),
                                 fontSize = 11.5.sp,
                                 color = colors.onSurfaceVariant,
                             )
@@ -304,7 +385,11 @@ fun VolumeShortcutsScreen(
             onSave = { saved ->
                 VolumeShortcutStore.upsert(ctx, saved)
                 editingShortcut = null
-                Toast.makeText(ctx, "Shortcut saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    ctx,
+                    trLang(appLang, "Shortcut saved", "Raccourci enregistré", "تم حفظ الاختصار"),
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
         )
     }
@@ -314,7 +399,7 @@ fun VolumeShortcutsScreen(
         val firstPl = playlists.firstOrNull()
         val draft = VolumeShortcutStore.newPlaylistShortcut(
             playlistId = firstPl?.playlist?.playlistId.orEmpty(),
-            playlistTitle = firstPl?.playlist?.title ?: "Select a playlist",
+            playlistTitle = firstPl?.playlist?.title.orEmpty(),
             pattern = emptyList(),
         )
         ShortcutEditorDialog(
@@ -324,12 +409,30 @@ fun VolumeShortcutsScreen(
             onDismiss = { isAddingPlaylistShortcut = false },
             onSave = { saved ->
                 if (saved.playlistId.isNullOrBlank()) {
-                    Toast.makeText(ctx, "Please select a playlist first", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        ctx,
+                        trLang(
+                            appLang,
+                            "Please select a playlist first",
+                            "Veuillez d'abord sélectionner une playlist",
+                            "يرجى اختيار قائمة تشغيل أولاً",
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                     return@ShortcutEditorDialog
                 }
                 VolumeShortcutStore.upsert(ctx, saved)
                 isAddingPlaylistShortcut = false
-                Toast.makeText(ctx, "Playlist shortcut added", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    ctx,
+                    trLang(
+                        appLang,
+                        "Playlist shortcut added",
+                        "Raccourci de playlist ajouté",
+                        "تمت إضافة اختصار القائمة",
+                    ),
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
         )
     }
@@ -344,6 +447,7 @@ private fun ShortcutRowCard(
     onConfigure: () -> Unit,
     onDelete: (() -> Unit)?,
 ) {
+    val appLang = LocalAppLanguage.current
     val colors = MaterialTheme.colorScheme
     val active = masterEnabled && shortcut.enabled
 
@@ -384,9 +488,10 @@ private fun ShortcutRowCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (shortcut.type == ShortcutActionType.PLAY_PLAYLIST) {
-                            shortcut.playlistTitle?.takeIf { it.isNotBlank() } ?: "Play Playlist"
+                            shortcut.playlistTitle?.takeIf { it.isNotBlank() }
+                                ?: tr("Play Playlist", "Lire la playlist", "تشغيل القائمة")
                         } else {
-                            shortcut.type.title
+                            shortcut.type.localizedTitle(appLang)
                         },
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp,
@@ -394,7 +499,7 @@ private fun ShortcutRowCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = subtitleForShortcut(shortcut),
+                        text = subtitleForShortcut(shortcut, appLang),
                         fontSize = 11.5.sp,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
@@ -404,7 +509,12 @@ private fun ShortcutRowCard(
 
                 if (onDelete != null) {
                     IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.DeleteOutline, "Delete", tint = RecordingRed, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Default.DeleteOutline,
+                            tr("Delete", "Supprimer", "حذف"),
+                            tint = RecordingRed,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
 
@@ -427,7 +537,11 @@ private fun ShortcutRowCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (shortcut.pattern.isEmpty()) {
-                        Text("No pattern recorded", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                        Text(
+                            tr("No pattern recorded", "Aucune séquence enregistrée", "لم يتم تسجيل نمط"),
+                            fontSize = 11.sp,
+                            color = colors.onSurfaceVariant,
+                        )
                     } else {
                         shortcut.pattern.forEach { step ->
                             PatternArrowChip(step)
@@ -441,7 +555,7 @@ private fun ShortcutRowCard(
                     color = colors.primary.copy(alpha = 0.14f),
                 ) {
                     Text(
-                        "Record / Edit",
+                        tr("Record / Edit", "Enregistrer / Modifier", "تسجيل / تعديل"),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.primary,
@@ -482,6 +596,7 @@ private fun ShortcutEditorDialog(
     onDismiss: () -> Unit,
     onSave: (VolumeShortcut) -> Unit,
 ) {
+    val appLang = LocalAppLanguage.current
     val colors = MaterialTheme.colorScheme
     var pattern by remember(initial.id) { mutableStateOf(initial.pattern) }
     var amountSec by remember(initial.id) { mutableIntStateOf(initial.amountSec) }
@@ -577,36 +692,58 @@ private fun ShortcutEditorDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    if (initial.type == ShortcutActionType.PLAY_PLAYLIST) "Playlist Shortcut"
-                    else initial.type.title,
+                    if (initial.type == ShortcutActionType.PLAY_PLAYLIST) {
+                        tr("Playlist Shortcut", "Raccourci de playlist", "اختصار قائمة تشغيل")
+                    } else {
+                        initial.type.localizedTitle(appLang)
+                    },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
                 // Action-specific configuration controls
                 when (initial.type) {
                     ShortcutActionType.SKIP_FORWARD, ShortcutActionType.SKIP_BACKWARD -> {
-                        Text("Jump amount (seconds)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
+                        Text(
+                            tr("Jump amount (seconds)", "Durée du saut (secondes)", "مقدار القفز (بالثواني)"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurfaceVariant,
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             listOf(5, 10, 15, 30, 45, 60).forEach { sec ->
+                                val secLabel = tr("${sec}s", "${sec}s", "${sec} ث")
                                 FilterChip(
                                     selected = amountSec == sec,
                                     onClick = { amountSec = sec },
-                                    label = { Text("${sec}s", fontSize = 12.sp) },
+                                    label = { Text(secLabel, fontSize = 12.sp) },
                                 )
                             }
                         }
                     }
 
                     ShortcutActionType.CHANGE_SPEED -> {
-                        Text("Target speed", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
+                        Text(
+                            tr("Target speed", "Vitesse cible", "السرعة المستهدفة"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurfaceVariant,
+                        )
+                        val speedOptions = listOf(
+                            0f to tr("Cycle", "Alterner", "تبديل"),
+                            0.75f to "0.75×",
+                            1.0f to "1.0×",
+                            1.25f to "1.25×",
+                            1.5f to "1.5×",
+                            2.0f to "2.0×",
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            listOf(0f to "Cycle", 0.75f to "0.75×", 1.0f to "1.0×", 1.25f to "1.25×", 1.5f to "1.5×", 2.0f to "2.0×").forEach { (spd, lbl) ->
+                            speedOptions.forEach { (spd, lbl) ->
                                 FilterChip(
                                     selected = kotlin.math.abs(speedVal - spd) < 0.01f,
                                     onClick = { speedVal = spd },
@@ -617,9 +754,22 @@ private fun ShortcutEditorDialog(
                     }
 
                     ShortcutActionType.PLAY_PLAYLIST -> {
-                        Text("Choose playlist", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariant)
+                        Text(
+                            tr("Choose playlist", "Choisir une playlist", "اختر قائمة التشغيل"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurfaceVariant,
+                        )
                         if (playlists.isEmpty()) {
-                            Text("No playlists in your library yet.", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                            Text(
+                                tr(
+                                    "No playlists in your library yet.",
+                                    "Aucune playlist dans votre bibliothèque pour le moment.",
+                                    "لا توجد قوائم تشغيل في مكتبتك بعد.",
+                                ),
+                                fontSize = 12.sp,
+                                color = colors.onSurfaceVariant,
+                            )
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 playlists.forEach { ps ->
@@ -685,6 +835,7 @@ private fun ShortcutEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (isRecording) {
+                            val secsStr = String.format(java.util.Locale.US, "%.1f", remainingMs / 1000f)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -696,8 +847,15 @@ private fun ShortcutEditorDialog(
                                         .background(RecordingRed),
                                 )
                                 Text(
-                                    if (!timerStarted) "Recording! Start now"
-                                    else String.format(java.util.Locale.US, "Recording! %.1fs left", remainingMs / 1000f),
+                                    if (!timerStarted) {
+                                        tr("Recording! Start now", "Enregistrement ! Commencez", "جارٍ التسجيل! ابدأ الآن")
+                                    } else {
+                                        tr(
+                                            "Recording! ${secsStr}s left",
+                                            "Enregistrement ! ${secsStr}s restantes",
+                                            "جارٍ التسجيل! متبقي ${secsStr} ث",
+                                        )
+                                    },
                                     color = RecordingRed,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
@@ -715,7 +873,11 @@ private fun ShortcutEditorDialog(
                             }
                         } else {
                             Text(
-                                if (pattern.isEmpty()) "Tap this screen to Record" else "Tap this screen to Re-record",
+                                if (pattern.isEmpty()) {
+                                    tr("Tap this screen to Record", "Appuyez ici pour enregistrer", "اضغط هنا لبدء التسجيل")
+                                } else {
+                                    tr("Tap this screen to Re-record", "Appuyez ici pour réenregistrer", "اضغط هنا لإعادة التسجيل")
+                                },
                                 color = colors.primary,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
@@ -734,8 +896,15 @@ private fun ShortcutEditorDialog(
                         ) {
                             if (pattern.isEmpty()) {
                                 Text(
-                                    if (isRecording) "Press Volume Up (↑) or Volume Down (↓)…"
-                                    else "No pattern yet",
+                                    if (isRecording) {
+                                        tr(
+                                            "Press Volume Up (↑) or Volume Down (↓)…",
+                                            "Appuyez sur Volume + (↑) ou Volume - (↓)…",
+                                            "اضغط على رفع الصوت (↑) أو خفض الصوت (↓)…",
+                                        )
+                                    } else {
+                                        tr("No pattern yet", "Aucune séquence", "لا يوجد نمط بعد")
+                                    },
                                     fontSize = 12.sp,
                                     color = Color.White.copy(alpha = 0.45f),
                                 )
@@ -764,7 +933,12 @@ private fun ShortcutEditorDialog(
                                     contentPadding = PaddingValues(vertical = 6.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("↑ Vol Up", fontSize = 11.5.sp, color = UpAccent, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        tr("↑ Vol Up", "↑ Vol +", "↑ رفع الصوت"),
+                                        fontSize = 11.5.sp,
+                                        color = UpAccent,
+                                        fontWeight = FontWeight.Bold,
+                                    )
                                 }
                                 OutlinedButton(
                                     onClick = { VolumeShortcutRecorderBus.emit(VolumeStep.DOWN) },
@@ -772,7 +946,12 @@ private fun ShortcutEditorDialog(
                                     contentPadding = PaddingValues(vertical = 6.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    Text("↓ Vol Down", fontSize = 11.5.sp, color = DownAccent, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        tr("↓ Vol Down", "↓ Vol -", "↓ خفض الصوت"),
+                                        fontSize = 11.5.sp,
+                                        color = DownAccent,
+                                        fontWeight = FontWeight.Bold,
+                                    )
                                 }
                             }
                             Row(
@@ -786,7 +965,7 @@ private fun ShortcutEditorDialog(
                                         remainingMs = VolumeShortcutStore.MAX_WINDOW_MS
                                     },
                                     modifier = Modifier.weight(1f),
-                                ) { Text("Clear", fontSize = 12.sp) }
+                                ) { Text(tr("Clear", "Effacer", "مسح"), fontSize = 12.sp) }
                                 Button(
                                     onClick = {
                                         isRecording = false
@@ -795,13 +974,15 @@ private fun ShortcutEditorDialog(
                                     colors = ButtonDefaults.buttonColors(containerColor = EmeraldOk),
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f),
-                                ) { Text("Done", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                                ) { Text(tr("Done", "Terminé", "تم"), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
                 }
 
                 if (activeConflict != null) {
+                    val conflictName = activeConflict.playlistTitle?.takeIf { it.isNotBlank() }
+                        ?: activeConflict.type.localizedTitle(appLang)
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = RecordingRed.copy(alpha = 0.16f),
@@ -809,7 +990,11 @@ private fun ShortcutEditorDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            "Pattern already exists on active shortcut: \"${activeConflict.playlistTitle ?: activeConflict.type.title}\". Please record a different pattern.",
+                            tr(
+                                "Pattern already exists on active shortcut: \"$conflictName\". Please record a different pattern.",
+                                "Cette séquence est déjà utilisée par le raccourci actif « $conflictName ». Veuillez en enregistrer une autre.",
+                                "هذا النمط مستخدم بالفعل في الاختصار المفعّل: «$conflictName». يرجى تسجيل نمط مختلف.",
+                            ),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = RecordingRed,
@@ -817,15 +1002,25 @@ private fun ShortcutEditorDialog(
                         )
                     }
                 } else if (disabledConflict != null) {
+                    val disName = disabledConflict.playlistTitle?.takeIf { it.isNotBlank() }
+                        ?: disabledConflict.type.localizedTitle(appLang)
                     Text(
-                        "Note: \"${disabledConflict.playlistTitle ?: disabledConflict.type.title}\" is OFF — saving will use this pattern and clear it from the disabled one.",
+                        tr(
+                            "Note: \"$disName\" is OFF — saving will use this pattern and clear it from the disabled one.",
+                            "Note : « $disName » est désactivé — enregistrer utilisera cette séquence et l'effacera du raccourci désactivé.",
+                            "ملاحظة: الاختصار «$disName» متوقف — الحفظ سيستخدم هذا النمط ويزيله من الاختصار المتوقف.",
+                        ),
                         fontSize = 11.sp,
                         color = UpAccent,
                         lineHeight = 14.sp,
                     )
                 } else {
                     Text(
-                        "Tip: Starting with an inverted press (like ↓ ↑ ↑ instead of ↑ ↑) avoids accidental volume triggers.",
+                        tr(
+                            "Tip: Starting with an inverted press (like ↓ ↑ ↑ instead of ↑ ↑) avoids accidental volume triggers.",
+                            "Astuce : Commencer par un appui inversé (ex. ↓ ↑ ↑ au lieu de ↑ ↑) évite les déclenchements accidentels.",
+                            "نصيحة: البدء بضغطة معاكسة (مثل ↓ ↑ ↑ بدلاً من ↑ ↑) يمنع التفعيل غير المقصود.",
+                        ),
                         fontSize = 11.sp,
                         color = colors.onSurfaceVariant,
                         lineHeight = 14.sp,
@@ -843,7 +1038,7 @@ private fun ShortcutEditorDialog(
                             onDismiss()
                         },
                     ) {
-                        Text("Cancel")
+                        Text(tr("Cancel", "Annuler", "إلغاء"))
                     }
                     Spacer(Modifier.width(8.dp))
                     Button(
@@ -861,7 +1056,7 @@ private fun ShortcutEditorDialog(
                         },
                         enabled = pattern.size >= 2 && !isRecording && activeConflict == null,
                     ) {
-                        Text("Save", fontWeight = FontWeight.Bold)
+                        Text(tr("Save", "Enregistrer", "حفظ"), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -881,10 +1076,14 @@ private fun iconForShortcut(type: ShortcutActionType): ImageVector = when (type)
     ShortcutActionType.PLAY_PLAYLIST -> Icons.AutoMirrored.Filled.PlaylistPlay
 }
 
-private fun subtitleForShortcut(sc: VolumeShortcut): String = when (sc.type) {
-    ShortcutActionType.SKIP_FORWARD -> "Jump forward +${sc.amountSec}s"
-    ShortcutActionType.SKIP_BACKWARD -> "Go back -${sc.amountSec}s"
-    ShortcutActionType.CHANGE_SPEED -> if (sc.speedValue > 0.1f) "Set speed to ${sc.speedValue}×" else "Cycle playback speeds"
-    ShortcutActionType.PLAY_PLAYLIST -> "Play this playlist immediately"
-    else -> sc.type.description
+private fun subtitleForShortcut(sc: VolumeShortcut, lang: AppLanguage): String = when (sc.type) {
+    ShortcutActionType.SKIP_FORWARD -> trLang(lang, "Jump forward +${sc.amountSec}s", "Avancer de +${sc.amountSec}s", "تقديم +${sc.amountSec} ث")
+    ShortcutActionType.SKIP_BACKWARD -> trLang(lang, "Go back -${sc.amountSec}s", "Reculer de -${sc.amountSec}s", "إرجاع -${sc.amountSec} ث")
+    ShortcutActionType.CHANGE_SPEED -> if (sc.speedValue > 0.1f) {
+        trLang(lang, "Set speed to ${sc.speedValue}×", "Régler la vitesse sur ${sc.speedValue}×", "ضبط السرعة على ${sc.speedValue}×")
+    } else {
+        trLang(lang, "Cycle playback speeds", "Alterner les vitesses de lecture", "التبديل بين سرعات التشغيل")
+    }
+    ShortcutActionType.PLAY_PLAYLIST -> trLang(lang, "Play this playlist immediately", "Lancer cette playlist immédiatement", "تشغيل هذه القائمة فوراً")
+    else -> sc.type.localizedDescription(lang)
 }

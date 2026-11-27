@@ -206,6 +206,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var creatorSearchJob: kotlinx.coroutines.Job? = null
 
+    private fun vmTr(en: String, fr: String, ar: String): String =
+        trLang(settings.language.value, en, fr, ar)
+
     fun searchCreatorUploads(creatorName: String, query: String, source: kurei.plait.app.data.remote.SearchSource) {
         val q = query.trim()
         if (q.isEmpty()) {
@@ -213,7 +216,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (!settings.hasInternet()) {
-            _messages.tryEmit("No internet connection")
+            _messages.tryEmit(vmTr("No internet connection", "Pas de connexion internet", "لا يوجد اتصال بالإنترنت"))
             return
         }
         creatorSearchJob?.cancel()
@@ -376,7 +379,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val q = rawQuery.trim()
         if (q.isEmpty()) return
         if (!settings.hasInternet()) {
-            _onlineSearchError.value = "No internet connection"
+            _onlineSearchError.value = vmTr("No internet connection", "Pas de connexion internet", "لا يوجد اتصال بالإنترنت")
             return
         }
         val src = _searchSource.value
@@ -406,30 +409,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             _onlinePlaylistResults.value = p
                             _onlineProfileResults.value = pr
                             if (a.isEmpty() && p.isEmpty() && pr.isEmpty()) {
-                                _onlineSearchError.value = "No results found"
+                                _onlineSearchError.value = vmTr("No results found", "Aucun résultat trouvé", "لم يتم العثور على نتائج")
                             }
                         }
                     }
                     kurei.plait.app.data.remote.SearchContentType.AUDIO -> {
                         val res = kurei.plait.app.data.remote.OnlineSearchEngine.searchAudio(q, src)
                         _onlineAudioResults.value = res
-                        if (res.isEmpty()) _onlineSearchError.value = "No audio results found"
+                        if (res.isEmpty()) _onlineSearchError.value = vmTr("No audio results found", "Aucun résultat audio trouvé", "لم يتم العثور على مقاطع صوتية")
                     }
                     kurei.plait.app.data.remote.SearchContentType.PLAYLISTS -> {
                         val res = kurei.plait.app.data.remote.OnlineSearchEngine.searchPlaylists(q, src)
                         _onlinePlaylistResults.value = res
-                        if (res.isEmpty()) _onlineSearchError.value = "No playlists found"
+                        if (res.isEmpty()) _onlineSearchError.value = vmTr("No playlists found", "Aucune playlist trouvée", "لم يتم العثور على قوائم تشغيل")
                     }
                     kurei.plait.app.data.remote.SearchContentType.PROFILES -> {
                         val res = kurei.plait.app.data.remote.OnlineSearchEngine.searchProfiles(q, src)
                         _onlineProfileResults.value = res
-                        if (res.isEmpty()) _onlineSearchError.value = "No profiles found"
+                        if (res.isEmpty()) _onlineSearchError.value = vmTr("No profiles found", "Aucun profil trouvé", "لم يتم العثور على حسابات")
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _onlineSearchError.value = e.message ?: "Search failed"
+                _onlineSearchError.value = e.message ?: vmTr("Search failed", "Échec de la recherche", "فشل البحث")
             } finally {
                 _onlineSearching.value = false
             }
@@ -459,7 +462,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         source: kurei.plait.app.data.remote.SearchSource = kurei.plait.app.data.remote.SearchSource.YOUTUBE,
     ) {
         val nowFollowed = searchStore.toggleFollow(name, channelUrl, source)
-        _messages.tryEmit(if (nowFollowed) "Following $name" else "Unfollowed $name")
+        _messages.tryEmit(
+            if (nowFollowed) vmTr("Following $name", "Abonné à $name", "تتم متابعة $name")
+            else vmTr("Unfollowed $name", "Désabonné de $name", "تم إلغاء متابعة $name")
+        )
         if (nowFollowed) {
             kurei.plait.app.data.remote.CreatorNotifier.schedulePeriodicSync(getApplication())
             syncFollowedCreators(force = true)
@@ -470,7 +476,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCreatorNotifyEnabled(id: String, name: String, enabled: Boolean) {
         searchStore.setCreatorNotifyEnabled(id, enabled)
-        _messages.tryEmit(if (enabled) "Notifications enabled for $name" else "Notifications disabled for $name")
+        _messages.tryEmit(
+            if (enabled) vmTr("Notifications enabled for $name", "Notifications activées pour $name", "تم تفعيل الإشعارات لـ $name")
+            else vmTr("Notifications disabled for $name", "Notifications désactivées pour $name", "تم إيقاف الإشعارات لـ $name")
+        )
         if (searchStore.followed.value.any { it.notifyEnabled }) {
             kurei.plait.app.data.remote.CreatorNotifier.schedulePeriodicSync(getApplication())
         } else {
@@ -480,7 +489,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun unfollowCreator(id: String, name: String) {
         searchStore.unfollow(id)
-        _messages.tryEmit("Unfollowed $name")
+        _messages.tryEmit(vmTr("Unfollowed $name", "Désabonné de $name", "تم إلغاء متابعة $name"))
         if (searchStore.followed.value.none { it.notifyEnabled }) {
             kurei.plait.app.data.remote.CreatorNotifier.cancelPeriodicSync(getApplication())
         }
@@ -577,7 +586,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 else -> pickedCoverUri
             }
             repo.updatePlaylistMeta(playlistId, effectiveTitle, savedCover)
-            _messages.tryEmit("Playlist updated")
+            _messages.tryEmit(vmTr("Playlist updated", "Playlist mise à jour", "تم تحديث قائمة التشغيل"))
         }
     }
 
@@ -656,13 +665,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         okIds += r.playlistId
                         downloader.prefetchSizes(r.videoIds)
-                        _messages.tryEmit("Imported \"${r.title}\" (${r.total} tracks)")
+                        _messages.tryEmit(
+                            vmTr(
+                                "Imported \"${r.title}\" (${r.total} tracks)",
+                                "\"${r.title}\" importée (${r.total} pistes)",
+                                "تم استيراد \"${r.title}\" (${r.total} مقطع)",
+                            )
+                        )
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         failed += url to (
                             if (e is org.schabi.newpipe.extractor.exceptions.ParsingException || e is IllegalArgumentException)
-                                "Not a valid playlist URL, or the playlist is private/unavailable."
+                                vmTr(
+                                    "Not a valid playlist URL, or the playlist is private/unavailable.",
+                                    "URL de playlist invalide, ou la playlist est privée/indisponible.",
+                                    "رابط قائمة التشغيل غير صالح، أو أن القائمة خاصة/غير متوفرة.",
+                                )
                             else "${e.javaClass.simpleName}: ${e.message}"
                             )
                     }
@@ -688,7 +707,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val playlistOf = groups.flatMap { it.copies }.associate { it.trackId to it.playlistId }
         viewModelScope.launch {
             repo.discardTracks(discard, playlistOf)
-            _messages.tryEmit("Discarded ${discard.size} duplicate(s) (hidden, not deleted)")
+            _messages.tryEmit(
+                vmTr(
+                    "Discarded ${discard.size} duplicate(s) (hidden, not deleted)",
+                    "${discard.size} doublon(s) masqué(s) (non supprimés)",
+                    "تم استبعاد ${discard.size} مكرر (مخفي، غير محذوف)",
+                )
+            )
         }
     }
 
@@ -705,7 +730,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         launchBusy {
             val r = repo.resync(id)
             downloader.prefetchSizes(r.videoIds)
-            _messages.tryEmit(if (r.added == 0) "Already up to date" else "Added ${r.added} new tracks")
+            _messages.tryEmit(
+                if (r.added == 0) vmTr("Already up to date", "Déjà à jour", "القائمة محدّثة بالفعل")
+                else vmTr("Added ${r.added} new tracks", "${r.added} nouvelles pistes ajoutées", "تمت إضافة ${r.added} مقاطع جديدة")
+            )
         }
     }
 
@@ -746,7 +774,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (totalAdded > 0) {
-                _messages.tryEmit("Auto-synced playlists: +$totalAdded new track(s)")
+                _messages.tryEmit(
+                    vmTr(
+                        "Auto-synced playlists: +$totalAdded new track(s)",
+                        "Playlists synchronisées : +$totalAdded nouvelle(s) piste(s)",
+                        "تمت مزامنة القوائم تلقائياً: +$totalAdded مقاطع جديدة",
+                    )
+                )
             }
         }
     }
@@ -850,7 +884,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteActivePreset() {
         val id = activePresetId.value ?: return
-        if (isOriginal(id)) { _messages.tryEmit("The original preset can't be deleted"); return }
+        if (isOriginal(id)) {
+            _messages.tryEmit(
+                vmTr(
+                    "The original preset can't be deleted",
+                    "Le préréglage original ne peut pas être supprimé",
+                    "لا يمكن حذف الإعداد الأصلي",
+                )
+            )
+            return
+        }
         viewModelScope.launch { repo.deletePreset(id); selectedPresetPref.value = null }
     }
 
@@ -876,7 +919,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (fetcher.isPlaylistUrl(resolved)) {
             val r = repo.importOrSync(resolved)
             downloader.prefetchSizes(r.videoIds)
-            _messages.tryEmit("Imported \"${r.title}\" (${r.total} tracks)")
+            _messages.tryEmit(
+                vmTr(
+                    "Imported \"${r.title}\" (${r.total} tracks)",
+                    "\"${r.title}\" importée (${r.total} pistes)",
+                    "تم استيراد \"${r.title}\" (${r.total} مقطع)",
+                )
+            )
         } else {
             _lookedUpVideo.value = fetcher.fetchVideo(resolved)
         }
@@ -894,7 +943,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun createEmptyPlaylist(title: String) = viewModelScope.launch {
         repo.createEmptyPlaylist(title)
-        _messages.tryEmit("Created \"${title.trim()}\"")
+        _messages.tryEmit(
+            vmTr(
+                "Created \"${title.trim()}\"",
+                "\"${title.trim()}\" créée",
+                "تم إنشاء \"${title.trim()}\"",
+            )
+        )
     }
 
     fun savePlaylistOrder(orderedIds: List<String>) = viewModelScope.launch {
@@ -923,7 +978,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         errors += "${url.takeLast(35)}: ${e.message ?: "Failed"}"
                     }
                 }
-                if (added > 0) _messages.tryEmit("Added $added track(s)")
+                if (added > 0) {
+                    _messages.tryEmit(
+                        vmTr(
+                            "Added $added track(s)",
+                            "$added piste(s) ajoutée(s)",
+                            "تمت إضافة $added مقطع",
+                        )
+                    )
+                }
             } finally {
                 _busy.value = false
                 onDone(added, errors)
@@ -935,7 +998,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val added = repo.addTrackToPlaylist(playlistId, track)
             if (added) downloader.prefetchSizes(listOf(track.videoId))
-            _messages.tryEmit(if (added) "Added to \"$playlistTitle\"" else "Already in \"$playlistTitle\"")
+            _messages.tryEmit(
+                if (added) vmTr("Added to \"$playlistTitle\"", "Ajouté à \"$playlistTitle\"", "تمت الإضافة إلى \"$playlistTitle\"")
+                else vmTr("Already in \"$playlistTitle\"", "Déjà dans \"$playlistTitle\"", "موجود بالفعل في \"$playlistTitle\"")
+            )
         }
 
     fun createPlaylistWithVideo(title: String, track: kurei.plait.app.data.remote.RemoteTrack) =
@@ -943,7 +1009,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val id = repo.createEmptyPlaylist(title)
             repo.addTrackToPlaylist(id, track)
             downloader.prefetchSizes(listOf(track.videoId))
-            _messages.tryEmit("Created \"${title.trim()}\" and added track")
+            _messages.tryEmit(
+                vmTr(
+                    "Created \"${title.trim()}\" and added track",
+                    "\"${title.trim()}\" créée et piste ajoutée",
+                    "تم إنشاء \"${title.trim()}\" وإضافة المقطع",
+                )
+            )
         }
 
     fun exportText(): String? {
@@ -978,22 +1050,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importFolder(treeUri: android.net.Uri) = launchBusy {
         val r = repo.importFolder(getApplication(), treeUri)
-        _messages.tryEmit("Loaded \"${r.title}\" (${r.total} tracks)")
+        _messages.tryEmit(
+            vmTr(
+                "Loaded \"${r.title}\" (${r.total} tracks)",
+                "\"${r.title}\" chargée (${r.total} pistes)",
+                "تم تحميل \"${r.title}\" (${r.total} مقطع)",
+            )
+        )
     }
 
     fun addTrackToOtherPlaylist(playlistId: String, playlistTitle: String, track: kurei.plait.app.data.local.TrackEntity) =
         viewModelScope.launch {
             val added = repo.addTrackEntityToPlaylist(playlistId, track)
-            _messages.tryEmit(if (added) "Added to \"$playlistTitle\"" else "Already in \"$playlistTitle\"")
+            _messages.tryEmit(
+                if (added) vmTr("Added to \"$playlistTitle\"", "Ajouté à \"$playlistTitle\"", "تمت الإضافة إلى \"$playlistTitle\"")
+                else vmTr("Already in \"$playlistTitle\"", "Déjà dans \"$playlistTitle\"", "موجود بالفعل في \"$playlistTitle\"")
+            )
         }
 
     fun prepareDownloadPlaylist() {
-        val title = playlist.value?.title ?: "Playlist"
+        val title = playlist.value?.title ?: vmTr("Playlist", "Playlist", "قائمة التشغيل")
         val downloaded = downloadedVideoIds.value
         val toDownload = rows.value.map { it.track }
             .filter { !it.videoId.startsWith("local_") && it.videoId !in downloaded }
         if (toDownload.isEmpty()) {
-            _messages.tryEmit("All tracks are already downloaded")
+            _messages.tryEmit(
+                vmTr(
+                    "All tracks are already downloaded",
+                    "Toutes les pistes sont déjà téléchargées",
+                    "جميع المقاطع محمّلة بالفعل",
+                )
+            )
         } else {
             downloader.prepare(title, toDownload)
         }
@@ -1018,7 +1105,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .map { it.track }
             .filter { !effectiveOffline || it.localUri != null || it.videoId in downloaded }
         if (tracks.isEmpty() && effectiveOffline) {
-            _messages.tryEmit("No downloaded tracks available offline")
+            _messages.tryEmit(
+                vmTr(
+                    "No downloaded tracks available offline",
+                    "Aucune piste téléchargée disponible hors ligne",
+                    "لا توجد مقاطع محمّلة متاحة بدون إنترنت",
+                )
+            )
             return
         }
         if (index in tracks.indices || index == 0) connection.playQueue(tracks, index, shuffle)
@@ -1033,7 +1126,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (tracks.isNotEmpty()) {
                 connection.playQueue(tracks, 0)
             } else {
-                _messages.tryEmit(if (effectiveOffline) "No downloaded tracks in this playlist" else "Playlist has no playable tracks")
+                _messages.tryEmit(
+                    if (effectiveOffline) vmTr("No downloaded tracks in this playlist", "Aucune piste téléchargée dans cette playlist", "لا توجد مقاطع محمّلة في هذه القائمة")
+                    else vmTr("Playlist has no playable tracks", "Cette playlist ne contient aucune piste lisible", "لا توجد مقاطع قابلة للتشغيل في هذه القائمة")
+                )
             }
         }
     }

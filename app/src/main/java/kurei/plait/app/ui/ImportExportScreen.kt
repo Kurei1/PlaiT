@@ -45,6 +45,7 @@ fun ImportExportScreen(
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val appLang = LocalAppLanguage.current
     val colors = MaterialTheme.colorScheme
     BackHandler(onBack = onBack)
 
@@ -68,9 +69,27 @@ fun ImportExportScreen(
         runCatching {
             ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
         }.onSuccess {
-            Toast.makeText(ctx, "Backup exported successfully", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                ctx,
+                trLang(
+                    appLang,
+                    "Backup exported successfully",
+                    "Sauvegarde exportée avec succès",
+                    "تم تصدير النسخة الاحتياطية بنجاح",
+                ),
+                Toast.LENGTH_LONG,
+            ).show()
         }.onFailure { err ->
-            Toast.makeText(ctx, err.message ?: "Failed to save file", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                ctx,
+                err.message ?: trLang(
+                    appLang,
+                    "Failed to save file",
+                    "Échec de l'enregistrement du fichier",
+                    "فشل حفظ الملف",
+                ),
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
@@ -100,7 +119,12 @@ fun ImportExportScreen(
             .onFailure { err ->
                 parsedBackup = null
                 loadedFileName = null
-                parseError = err.message ?: "Unable to read backup file."
+                parseError = err.message ?: trLang(
+                    appLang,
+                    "Unable to read backup file.",
+                    "Impossible de lire le fichier de sauvegarde.",
+                    "تعذّرت قراءة ملف النسخة الاحتياطية.",
+                )
             }
     }
 
@@ -117,7 +141,12 @@ fun ImportExportScreen(
             ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
         }.getOrNull()
         if (text.isNullOrBlank()) {
-            parseError = "Could not read selected file."
+            parseError = trLang(
+                appLang,
+                "Could not read selected file.",
+                "Impossible de lire le fichier sélectionné.",
+                "تعذّرت قراءة الملف المحدد.",
+            )
         } else {
             loadBackupText(text, name)
         }
@@ -138,12 +167,24 @@ fun ImportExportScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.onBackground)
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = tr("Back", "Retour", "رجوع"),
+                    tint = colors.onBackground,
+                )
             }
             Column {
-                Text("Import / Export", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "Choose exactly what to back up or restore",
+                    tr("Import / Export", "Importer / Exporter", "استيراد / تصدير"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    tr(
+                        "Choose exactly what to back up or restore",
+                        "Choisissez exactement quoi sauvegarder ou restaurer",
+                        "اختر بدقة ما تريد نسخه احتياطياً أو استعادته",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -151,6 +192,10 @@ fun ImportExportScreen(
         }
 
         // Two-tab Segmented Switcher (Export / Import)
+        val tabItems = listOf(
+            tr("Export", "Exporter", "تصدير") to Icons.Default.FileUpload,
+            tr("Import", "Importer", "استيراد") to Icons.Default.FileDownload,
+        )
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = colors.surfaceContainer,
@@ -158,7 +203,7 @@ fun ImportExportScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf("Export" to Icons.Default.FileUpload, "Import" to Icons.Default.FileDownload).forEachIndexed { idx, (label, icon) ->
+                tabItems.forEachIndexed { idx, (label, icon) ->
                     val selected = activeTab == idx
                     Surface(
                         onClick = { activeTab = idx },
@@ -204,14 +249,18 @@ fun ImportExportScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "INCLUDE IN BACKUP",
+                        tr("INCLUDE IN BACKUP", "INCLURE DANS LA SAUVEGARDE", "تضمين في النسخة الاحتياطية"),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
                         color = colors.onSurfaceVariant,
                     )
                     Text(
-                        if (expSel.playlists && expSel.presets && expSel.favourites && expSel.following && expSel.keyframesAndBlurs) "Clear all" else "Select all",
+                        if (expSel.playlists && expSel.presets && expSel.favourites && expSel.following && expSel.keyframesAndBlurs) {
+                            tr("Clear all", "Tout désélectionner", "إلغاء تحديد الكل")
+                        } else {
+                            tr("Select all", "Tout sélectionner", "تحديد الكل")
+                        },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = colors.primary,
@@ -228,8 +277,8 @@ fun ImportExportScreen(
 
                 BackupToggleCard(
                     icon = Icons.AutoMirrored.Filled.PlaylistPlay,
-                    title = "Playlists",
-                    subtitle = "All playlists and their tracks",
+                    title = tr("Playlists", "Playlists", "قوائم التشغيل"),
+                    subtitle = tr("All playlists and their tracks", "Toutes les playlists et leurs pistes", "جميع قوائم التشغيل ومقاطعها"),
                     countLabel = "${counts.playlists}",
                     checked = expSel.playlists,
                     enabled = true,
@@ -237,8 +286,8 @@ fun ImportExportScreen(
                 )
                 BackupToggleCard(
                     icon = Icons.Default.Tune,
-                    title = "Presets",
-                    subtitle = "Custom playlist orders & hidden tracks",
+                    title = tr("Presets", "Préréglages", "الإعدادات المسبقة"),
+                    subtitle = tr("Custom playlist orders & hidden tracks", "Ordres personnalisés et pistes masquées", "الترتيب المخصص للقوائم والمقاطع المخفية"),
                     countLabel = "${counts.presets}",
                     checked = expSel.presets,
                     enabled = true,
@@ -246,8 +295,8 @@ fun ImportExportScreen(
                 )
                 BackupToggleCard(
                     icon = Icons.Default.Favorite,
-                    title = "Favorites",
-                    subtitle = "Your liked / favourite tracks",
+                    title = tr("Favorites", "Favoris", "المفضلة"),
+                    subtitle = tr("Your liked / favourite tracks", "Vos pistes aimées / favorites", "مقاطعك المفضلة والتي أعجبتك"),
                     countLabel = "${counts.favourites}",
                     checked = expSel.favourites,
                     enabled = true,
@@ -255,8 +304,8 @@ fun ImportExportScreen(
                 )
                 BackupToggleCard(
                     icon = Icons.Default.PersonAdd,
-                    title = "Following",
-                    subtitle = "Followed creators & channels",
+                    title = tr("Following", "Abonnements", "المتابَعون"),
+                    subtitle = tr("Followed creators & channels", "Créateurs et chaînes suivis", "صنّاع المحتوى والقنوات المتابَعة"),
                     countLabel = "${counts.following}",
                     checked = expSel.following,
                     enabled = true,
@@ -264,8 +313,8 @@ fun ImportExportScreen(
                 )
                 BackupToggleCard(
                     icon = Icons.Default.AutoFixHigh,
-                    title = "Keyframes & Blurs",
-                    subtitle = "Start/stop fades & thumbnail blur flags",
+                    title = tr("Keyframes & Blurs", "Repères & Flous", "نقاط التلاشي والتمويه"),
+                    subtitle = tr("Start/stop fades & thumbnail blur flags", "Fondus début/fin et options de flou des miniatures", "تلاشي البداية/النهاية وإعدادات تمويه الصور"),
                     countLabel = "${counts.keyframesAndBlurs}",
                     checked = expSel.keyframesAndBlurs,
                     enabled = true,
@@ -287,10 +336,28 @@ fun ImportExportScreen(
                             isExporting = false
                             if (json != null) {
                                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("PlaiT Backup", json))
-                                Toast.makeText(ctx, "Backup JSON copied to clipboard", Toast.LENGTH_SHORT).show()
+                                cm.setPrimaryClip(
+                                    ClipData.newPlainText(
+                                        trLang(appLang, "PlaiT Backup", "Sauvegarde PlaiT", "نسخة PlaiT الاحتياطية"),
+                                        json,
+                                    )
+                                )
+                                Toast.makeText(
+                                    ctx,
+                                    trLang(
+                                        appLang,
+                                        "Backup JSON copied to clipboard",
+                                        "JSON de sauvegarde copié dans le presse-papiers",
+                                        "تم نسخ بيانات النسخة الاحتياطية إلى الحافظة",
+                                    ),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             } else {
-                                Toast.makeText(ctx, err ?: "Export failed", Toast.LENGTH_LONG).show()
+                                Toast.makeText(
+                                    ctx,
+                                    err ?: trLang(appLang, "Export failed", "Échec de l'exportation", "فشل التصدير"),
+                                    Toast.LENGTH_LONG,
+                                ).show()
                             }
                         }
                     },
@@ -300,7 +367,7 @@ fun ImportExportScreen(
                 ) {
                     Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Copy", fontWeight = FontWeight.SemiBold)
+                    Text(tr("Copy", "Copier", "نسخ"), fontWeight = FontWeight.SemiBold)
                 }
 
                 Button(
@@ -314,7 +381,11 @@ fun ImportExportScreen(
                                 val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                                 saveDocLauncher.launch("plait_backup_$stamp.json")
                             } else {
-                                Toast.makeText(ctx, err ?: "Export failed", Toast.LENGTH_LONG).show()
+                                Toast.makeText(
+                                    ctx,
+                                    err ?: trLang(appLang, "Export failed", "Échec de l'exportation", "فشل التصدير"),
+                                    Toast.LENGTH_LONG,
+                                ).show()
                             }
                         }
                     },
@@ -327,7 +398,7 @@ fun ImportExportScreen(
                     } else {
                         Icon(Icons.Default.FileUpload, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Export Selected", fontWeight = FontWeight.Bold)
+                        Text(tr("Export Selected", "Exporter la sélection", "تصدير المحدد"), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -349,16 +420,24 @@ fun ImportExportScreen(
                     ) {
                         Icon(Icons.Default.FolderOpen, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Choose File", fontWeight = FontWeight.Bold)
+                        Text(tr("Choose File", "Choisir un fichier", "اختيار ملف"), fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = {
                             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             val txt = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                             if (txt.isBlank()) {
-                                parseError = "Clipboard is empty."
+                                parseError = trLang(
+                                    appLang,
+                                    "Clipboard is empty.",
+                                    "Le presse-papiers est vide.",
+                                    "الحافظة فارغة.",
+                                )
                             } else {
-                                loadBackupText(txt, "Clipboard JSON")
+                                loadBackupText(
+                                    txt,
+                                    trLang(appLang, "Clipboard JSON", "JSON du presse-papiers", "بيانات من الحافظة"),
+                                )
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -366,7 +445,7 @@ fun ImportExportScreen(
                     ) {
                         Icon(Icons.Default.ContentPaste, null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Paste", fontWeight = FontWeight.SemiBold)
+                        Text(tr("Paste", "Coller", "لصق"), fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -415,9 +494,21 @@ fun ImportExportScreen(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text("Select a PlaiT backup or shared playlist file", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             Text(
-                                "After loading a file, you can toggle individual sections (Playlists, Presets, Favorites, Following, Keyframes) ON or OFF before importing.",
+                                tr(
+                                    "Select a PlaiT backup or shared playlist file",
+                                    "Sélectionnez une sauvegarde PlaiT ou une playlist partagée",
+                                    "اختر ملف نسخة احتياطية أو قائمة تشغيل مشتركة لـ PlaiT",
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                            )
+                            Text(
+                                tr(
+                                    "After loading a file, you can toggle individual sections (Playlists, Presets, Favorites, Following, Keyframes) ON or OFF before importing.",
+                                    "Après avoir chargé un fichier, vous pourrez activer ou désactiver chaque section (Playlists, Préréglages, Favoris, Abonnements, Repères) avant l'importation.",
+                                    "بعد تحميل الملف، يمكنك تفعيل أو إيقاف كل قسم على حدة (قوائم التشغيل، الإعدادات المسبقة، المفضلة، المتابَعون، نقاط التلاشي) قبل الاستيراد.",
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )
@@ -444,14 +535,26 @@ fun ImportExportScreen(
                                 Icon(Icons.Default.Description, null, tint = colors.primary, modifier = Modifier.size(18.dp))
                                 Column {
                                     Text(
-                                        loadedFileName ?: "Backup loaded",
+                                        loadedFileName ?: tr("Backup loaded", "Sauvegarde chargée", "تم تحميل النسخة الاحتياطية"),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        if (parsed.isLegacySinglePlaylist) "Single shared playlist file" else "PlaiT full backup file",
+                                        if (parsed.isLegacySinglePlaylist) {
+                                            tr(
+                                                "Single shared playlist file",
+                                                "Fichier d'une seule playlist partagée",
+                                                "ملف قائمة تشغيل مشتركة واحدة",
+                                            )
+                                        } else {
+                                            tr(
+                                                "PlaiT full backup file",
+                                                "Fichier de sauvegarde complète PlaiT",
+                                                "ملف نسخة احتياطية كاملة لـ PlaiT",
+                                            )
+                                        },
                                         fontSize = 11.sp,
                                         color = colors.onSurfaceVariant,
                                     )
@@ -465,13 +568,17 @@ fun ImportExportScreen(
                                 },
                                 modifier = Modifier.size(28.dp),
                             ) {
-                                Icon(Icons.Default.Close, "Clear file", modifier = Modifier.size(16.dp))
+                                Icon(
+                                    Icons.Default.Close,
+                                    tr("Clear file", "Effacer le fichier", "إزالة الملف"),
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
                         }
                     }
 
                     Text(
-                        "CHOOSE WHAT TO IMPORT",
+                        tr("CHOOSE WHAT TO IMPORT", "CHOISIR QUOI IMPORTER", "اختر ما تريد استيراده"),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
@@ -484,20 +591,31 @@ fun ImportExportScreen(
                     val hasFavs = parsed.favouriteTrackCount > 0
                     val hasFollowing = parsed.following.isNotEmpty()
                     val hasKfs = parsed.keyframeCount > 0
+                    val notIncluded = tr("Not included in this file", "Non inclus dans ce fichier", "غير متضمن في هذا الملف")
+                    val totalTracks = parsed.playlists.sumOf { it.tracks.size }
+                    val plCount = parsed.playlists.size
 
                     BackupToggleCard(
                         icon = Icons.AutoMirrored.Filled.PlaylistPlay,
-                        title = "Playlists",
-                        subtitle = if (hasPlaylists) "${parsed.playlists.sumOf { it.tracks.size }} tracks across ${parsed.playlists.size} playlist(s)" else "Not included in this file",
-                        countLabel = "${parsed.playlists.size}",
+                        title = tr("Playlists", "Playlists", "قوائم التشغيل"),
+                        subtitle = if (hasPlaylists) {
+                            tr(
+                                "$totalTracks tracks across $plCount playlist(s)",
+                                "$totalTracks pistes dans $plCount playlist(s)",
+                                "$totalTracks مقطعاً عبر $plCount قائمة تشغيل",
+                            )
+                        } else notIncluded,
+                        countLabel = "$plCount",
                         checked = impSel.playlists && hasPlaylists,
                         enabled = hasPlaylists,
                         onCheckedChange = { impSel = impSel.copy(playlists = it) },
                     )
                     BackupToggleCard(
                         icon = Icons.Default.Tune,
-                        title = "Presets",
-                        subtitle = if (hasPresets) "Custom orders & hidden tracks" else "Not included in this file",
+                        title = tr("Presets", "Préréglages", "الإعدادات المسبقة"),
+                        subtitle = if (hasPresets) {
+                            tr("Custom orders & hidden tracks", "Ordres personnalisés et pistes masquées", "الترتيب المخصص والمقاطع المخفية")
+                        } else notIncluded,
                         countLabel = "${parsed.totalPresetCount}",
                         checked = impSel.presets && hasPresets,
                         enabled = hasPresets,
@@ -505,8 +623,10 @@ fun ImportExportScreen(
                     )
                     BackupToggleCard(
                         icon = Icons.Default.Favorite,
-                        title = "Favorites",
-                        subtitle = if (hasFavs) "Merge into your Favourites" else "Not included in this file",
+                        title = tr("Favorites", "Favoris", "المفضلة"),
+                        subtitle = if (hasFavs) {
+                            tr("Merge into your Favourites", "Fusionner avec vos Favoris", "دمج مع مقاطعك المفضلة")
+                        } else notIncluded,
                         countLabel = "${parsed.favouriteTrackCount}",
                         checked = impSel.favourites && hasFavs,
                         enabled = hasFavs,
@@ -514,8 +634,10 @@ fun ImportExportScreen(
                     )
                     BackupToggleCard(
                         icon = Icons.Default.PersonAdd,
-                        title = "Following",
-                        subtitle = if (hasFollowing) "Merge followed creators" else "Not included in this file",
+                        title = tr("Following", "Abonnements", "المتابَعون"),
+                        subtitle = if (hasFollowing) {
+                            tr("Merge followed creators", "Fusionner les créateurs suivis", "دمج صنّاع المحتوى المتابَعين")
+                        } else notIncluded,
                         countLabel = "${parsed.following.size}",
                         checked = impSel.following && hasFollowing,
                         enabled = hasFollowing,
@@ -523,8 +645,10 @@ fun ImportExportScreen(
                     )
                     BackupToggleCard(
                         icon = Icons.Default.AutoFixHigh,
-                        title = "Keyframes & Blurs",
-                        subtitle = if (hasKfs) "Start/stop fades & blur flags" else "Not included in this file",
+                        title = tr("Keyframes & Blurs", "Repères & Flous", "نقاط التلاشي والتمويه"),
+                        subtitle = if (hasKfs) {
+                            tr("Start/stop fades & blur flags", "Fondus début/fin et options de flou", "تلاشي البداية/النهاية وإعدادات التمويه")
+                        } else notIncluded,
                         countLabel = "${parsed.keyframeCount}",
                         checked = impSel.keyframesAndBlurs && hasKfs,
                         enabled = hasKfs,
@@ -562,7 +686,7 @@ fun ImportExportScreen(
                     } else {
                         Icon(Icons.Default.FileDownload, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Import Selected", fontWeight = FontWeight.Bold)
+                        Text(tr("Import Selected", "Importer la sélection", "استيراد المحدد"), fontWeight = FontWeight.Bold)
                     }
                 }
             }

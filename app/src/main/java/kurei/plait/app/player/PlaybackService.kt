@@ -293,10 +293,16 @@ class PlaybackService : MediaSessionService() {
 
         scope.launch {
             app.settings.limitReached.collectLatest { action ->
+                val curLang = app.settings.language.value
                 if (action == kurei.plait.app.data.DataLimitAction.CLOSE) {
                     android.widget.Toast.makeText(
                         this@PlaybackService,
-                        "Mobile data limit reached — closing app",
+                        kurei.plait.app.ui.trLang(
+                            curLang,
+                            "Mobile data limit reached — closing app",
+                            "Limite de données mobiles atteinte — fermeture de l'application",
+                            "تم الوصول إلى حد بيانات الهاتف — جارٍ إغلاق التطبيق",
+                        ),
                         android.widget.Toast.LENGTH_LONG,
                     ).show()
                     stopEverything()
@@ -304,7 +310,12 @@ class PlaybackService : MediaSessionService() {
                     player.pause()
                     android.widget.Toast.makeText(
                         this@PlaybackService,
-                        "Mobile data limit reached — playback paused",
+                        kurei.plait.app.ui.trLang(
+                            curLang,
+                            "Mobile data limit reached — playback paused",
+                            "Limite de données mobiles atteinte — lecture en pause",
+                            "تم الوصول إلى حد بيانات الهاتف — تم إيقاف التشغيل مؤقتاً",
+                        ),
                         android.widget.Toast.LENGTH_LONG,
                     ).show()
                 }

@@ -71,6 +71,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.*
@@ -109,8 +111,53 @@ private fun looksLikeLink(text: String): Boolean {
         s.contains('/') || s.contains('\\')
 }
 
-private fun validatePlaylistName(name: String): String? =
-    if (looksLikeLink(name)) "Playlist name can't look like a link (no http, / or \\)" else null
+private fun validatePlaylistName(lang: AppLanguage, name: String): String? =
+    if (looksLikeLink(name)) trLang(
+        lang,
+        "Playlist name can't look like a link (no http, / or \\)",
+        "Le nom de la playlist ne peut pas ressembler à un lien (pas de http, / ou \\)",
+        "لا يمكن أن يبدو اسم القائمة كرابط (بدون http أو / أو \\)",
+    ) else null
+
+@Composable
+@ReadOnlyComposable
+private fun localizedPlaylistTitle(playlistId: String?, title: String): String =
+    if (playlistId == kurei.plait.app.data.PlaitRepository.FAVOURITES_PLAYLIST_ID && title == "Favourites") {
+        tr("Favourites", "Favoris", "المفضلة")
+    } else title
+
+@Composable
+@ReadOnlyComposable
+private fun localizedPresetName(isOriginal: Boolean, name: String): String =
+    if (isOriginal && name == "Original") tr("Original", "Original", "الأصلي") else name
+
+@Composable
+@ReadOnlyComposable
+private fun localizedTrackCount(count: Int): String = when (LocalAppLanguage.current) {
+    AppLanguage.AR -> when {
+        count == 0 -> "0 مقطع"
+        count == 1 -> "مقطع واحد"
+        count == 2 -> "مقطعان"
+        count in 3..10 -> "$count مقاطع"
+        else -> "$count مقطع"
+    }
+    AppLanguage.FR -> if (count <= 1) "$count titre" else "$count titres"
+    else -> if (count == 1) "1 track" else "$count tracks"
+}
+
+@Composable
+@ReadOnlyComposable
+private fun localizedFolderLabel(uri: String?, rawLabel: String): String =
+    if (uri == null || rawLabel == "App Storage (Default)") {
+        tr("App Storage (Default)", "Stockage de l'application (Par défaut)", "تخزين التطبيق (الافتراضي)")
+    } else rawLabel
+
+@Composable
+@ReadOnlyComposable
+private fun localizedDataLimitAction(action: kurei.plait.app.data.DataLimitAction): String = when (action) {
+    kurei.plait.app.data.DataLimitAction.PAUSE -> tr("Pause playback", "Mettre en pause", "إيقاف التشغيل مؤقتاً")
+    kurei.plait.app.data.DataLimitAction.CLOSE -> tr("Close app", "Fermer l'application", "إغلاق التطبيق")
+}
 
 @Composable
 private fun SearchSectionDivider(label: String) {
@@ -171,6 +218,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
     }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val s = LocalStrings.current
+    val appLang = LocalAppLanguage.current
 
     // Automatically check for new notifications, stale playlists & followed creators (1h cooldown) on app resume
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -182,12 +230,17 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
             for ((ticket, adminMsg) in newReplies) {
                 vm.notificationRepo.pushLocalNotification(
                     id = "feedback_reply_${ticket.id}_${adminMsg.id}",
-                    title = "The developer has responded to your feedback",
+                    title = trLang(
+                        appLang,
+                        "The developer has responded to your feedback",
+                        "Le développeur a répondu à votre retour",
+                        "ردّ المطور على ملاحظاتك",
+                    ),
                     message = "${ticket.id} · ${adminMsg.body.take(120)}",
                     actionType = "feedback_reply",
                     actionUrl = ticket.id,
                     durationSeconds = 8,
-                    badgeText = "REPLY",
+                    badgeText = trLang(appLang, "REPLY", "RÉPONSE", "رد"),
                 )
             }
         }
@@ -308,15 +361,17 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                 TopAppBar(
                     title = { Text("${sel.size} / ${playlists.size}", style = MaterialTheme.typography.titleLarge) },
                     navigationIcon = {
-                        IconButton({ selectedPlaylists = null }) { Icon(Icons.Default.Close, "Cancel selection") }
+                        IconButton({ selectedPlaylists = null }) {
+                            Icon(Icons.Default.Close, tr("Cancel selection", "Annuler la sélection", "إلغاء التحديد"))
+                        }
                     },
                     actions = {
                         IconButton({
                             selectedPlaylists = if (sel.size == playlists.size) emptySet()
                             else playlists.map { it.playlist.playlistId }.toSet()
-                        }) { Icon(Icons.Default.SelectAll, "Select all") }
+                        }) { Icon(Icons.Default.SelectAll, tr("Select all", "Tout sélectionner", "تحديد الكل")) }
                         IconButton({ confirmMultiDelete = true }, enabled = sel.isNotEmpty()) {
-                            Icon(Icons.Default.Delete, "Delete selected")
+                            Icon(Icons.Default.Delete, tr("Delete selected", "Supprimer la sélection", "حذف المحدد"))
                         }
                     },
                 )
@@ -376,7 +431,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                     if (dsActive) {
                                         Icon(
                                             Icons.Default.DataSaverOn,
-                                            contentDescription = "Data Saver active",
+                                            contentDescription = tr("Data Saver active", "Économiseur de données actif", "موفر البيانات مفعل"),
                                             tint = Color(0xFF4ADE80),
                                             modifier = Modifier.size(14.dp),
                                         )
@@ -409,7 +464,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                             ) {
                                 Icon(
                                     imageVector = if (isNotificationsMuted) Icons.Outlined.NotificationsOff else Icons.Outlined.Notifications,
-                                    contentDescription = "Notifications",
+                                    contentDescription = tr("Notifications", "Notifications", "الإشعارات"),
                                     tint = if (isNotificationsMuted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -417,9 +472,9 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                 if (hasUnreadNotifs) {
                                     Box(
                                         modifier = Modifier
-                                            .size(8.dp)
                                             .align(Alignment.TopEnd)
-                                            .offset(x = (-3).dp, y = 3.dp)
+                                            .padding(top = 3.dp, end = 3.dp)
+                                            .size(8.dp)
                                             .clip(CircleShape)
                                             .background(NeonRed),
                                     )
@@ -457,7 +512,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                         selected = homeTab == 1,
                         onClick = { vm.setHomeTab(1) },
                         icon = { Icon(Icons.Default.Search, null) },
-                        label = { Text("Search", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(tr("Search", "Recherche", "البحث"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
                     NavigationBarItem(
                         selected = homeTab == 2,
@@ -559,15 +614,27 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
 
                         Text(
                             text = buildAnnotatedString {
-                                append("Import a playlist or paste a\n")
-                                withStyle(SpanStyle(color = Color(0xFFFF2D46))) {
-                                    append("YouTube")
+                                when (appLang) {
+                                    AppLanguage.AR -> {
+                                        append("استورد قائمة تشغيل أو الصق رابط\n")
+                                        withStyle(SpanStyle(color = Color(0xFFFF2D46))) { append("YouTube") }
+                                        append(" / ")
+                                        withStyle(SpanStyle(color = Color(0xFFFF6A00))) { append("SoundCloud") }
+                                    }
+                                    AppLanguage.FR -> {
+                                        append("Importez une playlist ou collez un\nlien ")
+                                        withStyle(SpanStyle(color = Color(0xFFFF2D46))) { append("YouTube") }
+                                        append(" / ")
+                                        withStyle(SpanStyle(color = Color(0xFFFF6A00))) { append("SoundCloud") }
+                                    }
+                                    else -> {
+                                        append("Import a playlist or paste a\n")
+                                        withStyle(SpanStyle(color = Color(0xFFFF2D46))) { append("YouTube") }
+                                        append(" / ")
+                                        withStyle(SpanStyle(color = Color(0xFFFF6A00))) { append("SoundCloud") }
+                                        append("\nLink")
+                                    }
                                 }
-                                append(" / ")
-                                withStyle(SpanStyle(color = Color(0xFFFF6A00))) {
-                                    append("SoundCloud")
-                                }
-                                append("\nLink")
                             },
                             fontSize = 22.sp,
                             lineHeight = 28.sp,
@@ -590,7 +657,11 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                                     if (linkQuery.isEmpty()) {
                                         Text(
-                                            "Paste YouTube or SoundCloud URL, or search",
+                                            tr(
+                                                "Paste YouTube or SoundCloud URL, or search",
+                                                "Collez un lien YouTube ou SoundCloud, ou recherchez",
+                                                "الصق رابط يوتيوب أو ساوند كلاود، أو ابحث",
+                                            ),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -613,7 +684,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                 }
                                 if (linkQuery.isNotEmpty()) {
                                     IconButton({ linkQuery = "" }, Modifier.size(32.dp)) {
-                                        Icon(Icons.Default.Close, "Clear", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(Icons.Default.Close, tr("Clear", "Effacer", "مسح"), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 Spacer(Modifier.width(4.dp))
@@ -626,7 +697,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                     modifier = Modifier.size(38.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Search, "Search", Modifier.size(18.dp))
+                                        Icon(Icons.Default.Search, tr("Search", "Recherche", "البحث"), Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -660,7 +731,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
                                     Text(
-                                        "Empty playlist",
+                                        tr("Empty playlist", "Playlist vide", "قائمة فارغة"),
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.bodySmall,
@@ -690,7 +761,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Default.FolderOpen, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
                                     Text(
-                                        "Load from device",
+                                        tr("Load from device", "Charger de l'appareil", "تحميل من الجهاز"),
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.bodySmall,
@@ -717,27 +788,40 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                if (isSearching) "Naaah man, u typed it wrong" else "No playlists yet",
+                                if (isSearching) tr("Naaah man, u typed it wrong", "Aucun résultat, vérifiez l'orthographe", "لا توجد نتائج، تأكد من الكتابة")
+                                else tr("No playlists yet", "Aucune playlist pour l'instant", "لا توجد قوائم تشغيل بعد"),
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center,
                             )
                             Spacer(Modifier.height(6.dp))
                             if (isSearching) {
                                 Text(
-                                    "(Btw this is a search from your playlists, not from the internet)",
+                                    tr(
+                                        "(Btw this is a search from your playlists, not from the internet)",
+                                        "(Cette recherche porte sur vos playlists locales, pas sur Internet)",
+                                        "(هذا البحث ضمن قوائمك المحلية وليس في الإنترنت)",
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                 )
                             } else if (linkQuery.isBlank()) {
-                                Text("Public, unlisted, or Mix URLs work.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    tr(
+                                        "Public, unlisted, or Mix URLs work.",
+                                        "Les liens publics, non répertoriés ou Mix fonctionnent.",
+                                        "تعمل الروابط العامة وغير المدرجة وروابط الميكس.",
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
                     }
                 } else {
                     if (isSearching && localPlaylists.isNotEmpty()) {
                         item(key = "sec_playlists") {
-                            SearchSectionDivider("Playlists")
+                            SearchSectionDivider(tr("Playlists", "Playlists", "قوائم التشغيل"))
                         }
                     }
                     items(localPlaylists, key = { it.playlist.playlistId }) { item ->
@@ -805,13 +889,13 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                         modifier = Modifier.size(72.dp).clip(RoundedCornerShape(16.dp)),
                                     )
                                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                        Text(item.playlist.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        Text("${item.trackCount} tracks", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(localizedPlaylistTitle(pid, item.playlist.title), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(localizedTrackCount(item.trackCount), color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     if (inSelect) {
                                         Checkbox(checked = isChecked, onCheckedChange = { toggleSelect() })
                                     } else {
-                                        IconButton({ confirmDelete = pid }) { Icon(Icons.Default.DeleteOutline, "Delete") }
+                                        IconButton({ confirmDelete = pid }) { Icon(Icons.Default.DeleteOutline, tr("Delete", "Supprimer", "حذف")) }
                                         if (canReorder) {
                                             IconButton(
                                                 onClick = {},
@@ -822,7 +906,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                                         vm.savePlaylistOrder(localPlaylists.map { it.playlist.playlistId })
                                                     },
                                                 ),
-                                            ) { Icon(Icons.Default.DragHandle, "Reorder") }
+                                            ) { Icon(Icons.Default.DragHandle, tr("Reorder", "Réorganiser", "إعادة الترتيب")) }
                                         }
                                     }
                                 }
@@ -832,11 +916,12 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                     }
                     if (isSearching && audioHits.isNotEmpty()) {
                         item(key = "sec_audios") {
-                            SearchSectionDivider("Audios")
+                            SearchSectionDivider(tr("Audios", "Pistes audio", "المقاطع الصوتية"))
                         }
                         items(audioHits, key = { "hit_${it.track.playlistId}_${it.track.videoId}" }) { hit ->
                             val t = hit.track
                             val isCurrent = playerState?.item?.mediaId == t.videoId
+                            val hitPlaylistTitle = localizedPlaylistTitle(t.playlistId, hit.playlistTitle)
                             Card(
                                 onClick = { vm.playSearchHit(hit) },
                                 shape = RoundedCornerShape(18.dp),
@@ -869,7 +954,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                         Text(
                                             text = buildString {
                                                 if (t.channel.isNotBlank()) append("${t.channel} · ")
-                                                append(hit.playlistTitle)
+                                                append(hitPlaylistTitle)
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -899,7 +984,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                     ) {
                                         Icon(
                                             Icons.AutoMirrored.Filled.PlaylistPlay,
-                                            contentDescription = "Open in playlist",
+                                            contentDescription = tr("Open in playlist", "Ouvrir dans la playlist", "فتح في قائمة التشغيل"),
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(22.dp),
                                         )
@@ -932,23 +1017,31 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
         val sel = selectedPlaylists.orEmpty()
         AlertDialog(
             onDismissRequest = { confirmMultiDelete = false },
-            title = { Text("Delete ${sel.size} playlist(s)?") },
-            text = { Text("Removes them and all their presets from this device. YouTube playlists are untouched.") },
+            title = { Text(tr("Delete ${sel.size} playlist(s)?", "Supprimer ${sel.size} playlist(s) ?", "حذف ${sel.size} قائمة تشغيل؟")) },
+            text = {
+                Text(
+                    tr(
+                        "Removes them and all their presets from this device. YouTube playlists are untouched.",
+                        "Les supprime ainsi que tous leurs préréglages de cet appareil. Les playlists YouTube restent intactes.",
+                        "سيتم حذفها مع جميع إعداداتها المسبقة من هذا الجهاز. لن تتأثر قوائم يوتيوب الأصلية.",
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton({
                     vm.deletePlaylists(sel)
                     selectedPlaylists = null
                     confirmMultiDelete = false
-                }) { Text("Delete") }
+                }) { Text(tr("Delete", "Supprimer", "حذف")) }
             },
-            dismissButton = { TextButton({ confirmMultiDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton({ confirmMultiDelete = false }) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
         )
     }
 
     goToPlaylistTarget?.let { (trackTitle, entries) ->
         AlertDialog(
             onDismissRequest = { goToPlaylistTarget = null },
-            title = { Text("Open in playlist") },
+            title = { Text(tr("Open in playlist", "Ouvrir dans la playlist", "فتح في قائمة التشغيل")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
@@ -985,7 +1078,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Text(
-                                    text = entry.playlistTitle,
+                                    text = localizedPlaylistTitle(entry.playlistId, entry.playlistTitle),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
@@ -993,7 +1086,7 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                                     modifier = Modifier.weight(1f),
                                 )
                                 Icon(
-                                    imageVector = Icons.Default.ChevronRight,
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
@@ -1005,14 +1098,14 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { goToPlaylistTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { goToPlaylistTarget = null }) { Text(tr("Cancel", "Annuler", "إلغاء")) }
             },
         )
     }
 
     if (showEmptyPlaylist) NameDialog(
-        "Make an empty playlist", "", "Create", { showEmptyPlaylist = false },
-        validate = ::validatePlaylistName,
+        s.makeEmptyPlaylist, "", tr("Create", "Créer", "إنشاء"), { showEmptyPlaylist = false },
+        validate = { validatePlaylistName(appLang, it) },
     ) {
         vm.createEmptyPlaylist(it)
     }
@@ -1028,31 +1121,40 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
         val ctx = LocalContext.current
         AlertDialog(
             onDismissRequest = { vm.cancelImport(); showImport = false },
-            title = { Text("Import playlist") },
+            title = { Text(tr("Import playlist", "Importer une playlist", "استيراد قائمة تشغيل")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     urls.forEachIndexed { i, u ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 u, { urls[i] = it }, singleLine = true, modifier = Modifier.weight(1f),
-                                label = { Text(if (urls.size == 1) "YouTube or SoundCloud URL" else "Playlist ${i + 1} URL") },
+                                label = {
+                                    Text(
+                                        if (urls.size == 1) tr("YouTube or SoundCloud URL", "Lien YouTube ou SoundCloud", "رابط يوتيوب أو ساوند كلاود")
+                                        else tr("Playlist ${i + 1} URL", "Lien de la playlist ${i + 1}", "رابط القائمة ${i + 1}"),
+                                    )
+                                },
                                 keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
                                 trailingIcon = {
-                                    IconButton({ urls[i] = clipboardText(ctx) ?: u }) { Icon(Icons.Default.ContentPaste, "Paste") }
+                                    IconButton({ urls[i] = clipboardText(ctx) ?: u }) { Icon(Icons.Default.ContentPaste, tr("Paste", "Coller", "لصق")) }
                                 },
                             )
                             if (urls.size > 1) {
-                                IconButton({ urls.removeAt(i) }, enabled = !busy) { Icon(Icons.Default.Close, "Remove") }
+                                IconButton({ urls.removeAt(i) }, enabled = !busy) { Icon(Icons.Default.Close, tr("Remove", "Retirer", "إزالة")) }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                     }
                     TextButton({ urls.add("") }, enabled = !busy) {
-                        Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("One more playlist")
+                        Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("One more playlist", "Une playlist de plus", "إضافة قائمة أخرى"))
                     }
                     if (urls.size > 1) {
                         Text(
-                            "Songs that appear in more than one of these playlists will be listed so you can pick which copy to keep.",
+                            tr(
+                                "Songs that appear in more than one of these playlists will be listed so you can pick which copy to keep.",
+                                "Les titres présents dans plusieurs de ces playlists seront listés pour vous permettre de choisir quelle copie garder.",
+                                "ستظهر المقاطع المتكررة في أكثر من قائمة لتختار النسخة التي تريد الاحتفاظ بها.",
+                            ),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -1066,8 +1168,8 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                             Text("${prog.overallPercent}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
                         Spacer(Modifier.height(8.dp))
-                        StepLogRow("Connecting to playlist", done = prog.connected, statusText = "...")
-                        StepLogRow("Fetching elements", done = prog.fetchPercent >= 100, statusText = "${prog.fetchPercent}%")
+                        StepLogRow(tr("Connecting to playlist", "Connexion à la playlist", "جاري الاتصال بالقائمة"), done = prog.connected, statusText = "...")
+                        StepLogRow(tr("Fetching elements", "Récupération des éléments", "جاري جلب العناصر"), done = prog.fetchPercent >= 100, statusText = "${prog.fetchPercent}%")
                     }
                     importError?.let {
                         Spacer(Modifier.height(8.dp))
@@ -1086,10 +1188,10 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                             importError = failed.joinToString("\n") { "• ${it.first.takeLast(40)}: ${it.second}" }
                         }
                     }
-                }) { Text("Import") }
+                }) { Text(tr("Import", "Importer", "استيراد")) }
             },
             dismissButton = {
-                TextButton({ vm.cancelImport(); showImport = false }) { Text("Cancel") }
+                TextButton({ vm.cancelImport(); showImport = false }) { Text(tr("Cancel", "Annuler", "إلغاء")) }
             },
         )
     }
@@ -1099,10 +1201,18 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
     confirmDelete?.let { id ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete playlist?") },
-            text = { Text("Removes it and all its presets from this device. The YouTube playlist is untouched.") },
-            confirmButton = { TextButton({ vm.deletePlaylist(id); confirmDelete = null }) { Text("Delete") } },
-            dismissButton = { TextButton({ confirmDelete = null }) { Text("Cancel") } },
+            title = { Text(tr("Delete playlist?", "Supprimer la playlist ?", "حذف قائمة التشغيل؟")) },
+            text = {
+                Text(
+                    tr(
+                        "Removes it and all its presets from this device. The YouTube playlist is untouched.",
+                        "La supprime ainsi que tous ses préréglages de cet appareil. La playlist YouTube reste intacte.",
+                        "سيتم حذفها مع جميع إعداداتها المسبقة من هذا الجهاز. لن تتأثر قائمة يوتيوب الأصلية.",
+                    ),
+                )
+            },
+            confirmButton = { TextButton({ vm.deletePlaylist(id); confirmDelete = null }) { Text(tr("Delete", "Supprimer", "حذف")) } },
+            dismissButton = { TextButton({ confirmDelete = null }) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
         )
     }
 
@@ -1145,7 +1255,7 @@ private fun StepLogRow(label: String, done: Boolean, statusText: String) {
             color = if (done) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (done) {
-            Icon(Icons.Default.CheckCircle, "Done", tint = Color(0xFF4ADE80), modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.CheckCircle, tr("Done", "Terminé", "تم"), tint = Color(0xFF4ADE80), modifier = Modifier.size(16.dp))
         } else {
             Text(statusText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
@@ -1170,11 +1280,15 @@ private fun BackupImportDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Import shared playlist") },
+        title = { Text(tr("Import shared playlist", "Importer une playlist partagée", "استيراد قائمة مشاركة")) },
         text = {
             Column {
                 Text(
-                    "Paste an exported PlaiT playlist (with its presets and keyframes) or open an exported file.",
+                    tr(
+                        "Paste an exported PlaiT playlist (with its presets and keyframes) or open an exported file.",
+                        "Collez une playlist PlaiT exportée (avec ses préréglages et repères) ou ouvrez un fichier exporté.",
+                        "الصق قائمة PlaiT مُصدَّرة (مع إعداداتها المسبقة ونقاطها الزمنية) أو افتح ملفاً مُصدَّراً.",
+                    ),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -1184,8 +1298,8 @@ private fun BackupImportDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     placeholder = { Text("{ \"format\": \"plait.playlist\", ... }") },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton({ clipboardText(ctx)?.let { text = it; result = null } }) { Text("Paste") }
-                    TextButton({ openFile.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("Open file") }
+                    TextButton({ clipboardText(ctx)?.let { text = it; result = null } }) { Text(tr("Paste", "Coller", "لصق")) }
+                    TextButton({ openFile.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text(tr("Open file", "Ouvrir un fichier", "فتح ملف")) }
                 }
                 result?.let { (msg, ok) ->
                     Text(msg, color = if (ok) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
@@ -1199,9 +1313,9 @@ private fun BackupImportDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     result = msg to ok
                     if (ok) { toast(ctx, msg); onDismiss() }
                 }
-            }) { Text("Import") }
+            }) { Text(tr("Import", "Importer", "استيراد")) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
     )
 }
 
@@ -1218,6 +1332,7 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
     val offlineMode by vm.offlineMode.collectAsState()
     val downloadedIds by vm.downloadedVideoIds.collectAsState()
     val ctx = LocalContext.current
+    val appLang = LocalAppLanguage.current
 
     var hideDisabled by remember { mutableStateOf(false) }
     var hideUndownloaded by remember(offlineMode) { mutableStateOf(offlineMode) }
@@ -1244,7 +1359,11 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
             val ok = runCatching {
                 ctx.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
             }.isSuccess
-            toast(ctx, if (ok) "Playlist export saved" else "Couldn't save the file")
+            toast(
+                ctx,
+                if (ok) trLang(appLang, "Playlist export saved", "Export de la playlist enregistré", "تم حفظ تصدير القائمة")
+                else trLang(appLang, "Couldn't save the file", "Impossible d'enregistrer le fichier", "تعذر حفظ الملف"),
+            )
         }
     }
 
@@ -1255,20 +1374,35 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                 val allSelectableIds = rows.map { it.track.id }
                 val downloadableSelected = rows.filter { it.track.id in selTracks && !it.track.videoId.startsWith("local_") }.map { it.track }
                 TopAppBar(
-                    title = { Text("${selTracks.size} selected") },
+                    title = { Text(tr("${selTracks.size} selected", "${selTracks.size} sélectionné(s)", "تم تحديد ${selTracks.size}")) },
                     navigationIcon = {
-                        IconButton({ selectedTrackIds = null }) { Icon(Icons.Default.Close, "Cancel selection") }
+                        IconButton({ selectedTrackIds = null }) {
+                            Icon(Icons.Default.Close, tr("Cancel selection", "Annuler la sélection", "إلغاء التحديد"))
+                        }
                     },
                     actions = {
                         IconButton({
                             selectedTrackIds = if (selTracks.size == allSelectableIds.size) emptySet() else allSelectableIds.toSet()
-                        }) { Icon(Icons.Default.SelectAll, "Select all") }
+                        }) { Icon(Icons.Default.SelectAll, tr("Select all", "Tout sélectionner", "تحديد الكل")) }
                         if (downloadableSelected.isNotEmpty()) {
                             IconButton({
-                                vm.downloader.enqueueTracks(playlist?.title ?: "Selected", downloadableSelected, openDialog = true)
-                                toast(ctx, "Added ${downloadableSelected.size} track(s) to download queue")
+                                val queueTitle = playlist?.let {
+                                    if (it.playlistId == kurei.plait.app.data.PlaitRepository.FAVOURITES_PLAYLIST_ID && it.title == "Favourites") {
+                                        trLang(appLang, "Favourites", "Favoris", "المفضلة")
+                                    } else it.title
+                                } ?: trLang(appLang, "Selected", "Sélection", "المحدد")
+                                vm.downloader.enqueueTracks(queueTitle, downloadableSelected, openDialog = true)
+                                toast(
+                                    ctx,
+                                    trLang(
+                                        appLang,
+                                        "Added ${downloadableSelected.size} track(s) to download queue",
+                                        "${downloadableSelected.size} titre(s) ajouté(s) à la file de téléchargement",
+                                        "تمت إضافة ${downloadableSelected.size} مقاطع إلى قائمة التنزيل",
+                                    ),
+                                )
                                 selectedTrackIds = null
-                            }) { Icon(Icons.Default.Download, "Download selected") }
+                            }) { Icon(Icons.Default.Download, tr("Download selected", "Télécharger la sélection", "تنزيل المحدد")) }
                         }
                     },
                 )
@@ -1276,38 +1410,38 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                 TopAppBar(
                     title = {
                         Text(
-                            playlist?.title.orEmpty(),
+                            localizedPlaylistTitle(playlist?.playlistId, playlist?.title.orEmpty()),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.clickable { showEditPlaylist = true },
                         )
                     },
-                    navigationIcon = { IconButton({ vm.openPlaylist(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                    navigationIcon = { IconButton({ vm.openPlaylist(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back", "Retour", "رجوع")) } },
                     actions = {
                         if (rows.any { !it.track.videoId.startsWith("local_") }) {
-                            IconButton({ vm.prepareDownloadPlaylist() }) { Icon(Icons.Default.Download, "Download playlist") }
+                            IconButton({ vm.prepareDownloadPlaylist() }) { Icon(Icons.Default.Download, tr("Download playlist", "Télécharger la playlist", "تنزيل القائمة")) }
                         }
                         if (!offlineMode) {
-                            IconButton({ vm.sync() }, enabled = !busy) { Icon(Icons.Default.Sync, "Sync") }
+                            IconButton({ vm.sync() }, enabled = !busy) { Icon(Icons.Default.Sync, tr("Sync", "Synchroniser", "مزامنة")) }
                         }
-                        IconButton({ showCommand = true }) { Icon(Icons.Default.AutoAwesome, "AI command") }
+                        IconButton({ showCommand = true }) { Icon(Icons.Default.AutoAwesome, tr("AI command", "Commande IA", "أمر الذكاء الاصطناعي")) }
                         Box {
-                            IconButton({ topMenu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                            IconButton({ topMenu = true }) { Icon(Icons.Default.MoreVert, tr("More", "Plus", "المزيد")) }
                             DropdownMenu(topMenu, { topMenu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("Edit playlist") },
+                                    text = { Text(tr("Edit playlist", "Modifier la playlist", "تعديل القائمة")) },
                                     leadingIcon = { Icon(Icons.Default.Edit, null) },
                                     onClick = { topMenu = false; showEditPlaylist = true },
                                 )
                                 if (rows.isNotEmpty()) {
                                     DropdownMenuItem(
-                                        text = { Text("Add elements") },
+                                        text = { Text(tr("Add elements", "Ajouter des éléments", "إضافة عناصر")) },
                                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
                                         onClick = { topMenu = false; showAddElements = true },
                                     )
                                 }
                                 DropdownMenuItem(
-                                    text = { Text("Export playlist") },
+                                    text = { Text(tr("Export playlist", "Exporter la playlist", "تصدير القائمة")) },
                                     leadingIcon = { Icon(Icons.Default.IosShare, null) },
                                     onClick = { topMenu = false; showExport = true },
                                 )
@@ -1353,15 +1487,15 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                                             .padding(horizontal = 16.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(p.name, maxLines = 1)
+                                        Text(localizedPresetName(original, p.name), maxLines = 1)
                                         DropdownMenu(presetMenuFor == p.presetId, { presetMenuFor = null }) {
                                             DropdownMenuItem(
-                                                text = { Text("Rename") },
+                                                text = { Text(tr("Rename", "Renommer", "إعادة تسمية")) },
                                                 leadingIcon = { Icon(Icons.Default.Edit, null) },
                                                 onClick = { presetMenuFor = null; showRename = true },
                                             )
                                             DropdownMenuItem(
-                                                text = { Text("Delete") },
+                                                text = { Text(tr("Delete", "Supprimer", "حذف")) },
                                                 leadingIcon = { Icon(Icons.Default.Delete, null) },
                                                 onClick = { presetMenuFor = null; vm.deleteActivePreset() },
                                             )
@@ -1372,7 +1506,7 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                         }
                     }
                 } else Spacer(Modifier.weight(1f))
-                IconButton({ showNewPreset = true }) { Icon(Icons.Default.Add, "New preset") }
+                IconButton({ showNewPreset = true }) { Icon(Icons.Default.Add, tr("New preset", "Nouveau préréglage", "إعداد مسبق جديد")) }
             }
             val isOriginal = vm.isOriginal(activeId)
             LaunchedEffect(isOriginal) { if (isOriginal) hideDisabled = false }
@@ -1389,10 +1523,10 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                 ) {
                     val playable = rows.any { !it.isHidden && (!offlineMode || it.track.localUri != null || it.track.videoId in downloadedIds) }
                     Button({ vm.play(0, shuffle = false) }, enabled = playable, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-                        Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Play", maxLines = 1)
+                        Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Play", "Lire", "تشغيل"), maxLines = 1)
                     }
                     FilledTonalButton({ vm.play(0, shuffle = true) }, enabled = playable, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-                        Icon(Icons.Default.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Shuffle", maxLines = 1)
+                        Icon(Icons.Default.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Shuffle", "Aléatoire", "خلط"), maxLines = 1)
                     }
                     // Icon-only Offline-only toggle right next to Shuffle
                     Surface(
@@ -1405,7 +1539,8 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.OfflinePin,
-                                contentDescription = if (offlineMode) "Offline only enabled" else "Offline only disabled",
+                                contentDescription = if (offlineMode) tr("Offline only enabled", "Mode hors ligne activé", "وضع بدون إنترنت مفعل")
+                                else tr("Offline only disabled", "Mode hors ligne désactivé", "وضع بدون إنترنت متوقف"),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -1413,11 +1548,11 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                     if (!isOriginal) {
                         if (hideDisabled) {
                             Button({ hideDisabled = false }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                                Icon(Icons.Default.VisibilityOff, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Hide disabled", maxLines = 1)
+                                Icon(Icons.Default.VisibilityOff, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Hide disabled", "Masquer désactivés", "إخفاء المعطلة"), maxLines = 1)
                             }
                         } else {
                             FilledTonalButton({ hideDisabled = true }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
-                                Icon(Icons.Default.VisibilityOff, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Hide disabled", maxLines = 1)
+                                Icon(Icons.Default.VisibilityOff, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Hide disabled", "Masquer désactivés", "إخفاء المعطلة"), maxLines = 1)
                             }
                         }
                     }
@@ -1451,7 +1586,7 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (trackQuery.isEmpty()) {
                                 Text(
-                                    "Search tracks or artists...",
+                                    tr("Search tracks or artists...", "Rechercher des titres ou artistes...", "ابحث عن مقاطع أو فنانين..."),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -1471,7 +1606,7 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                             IconButton({ trackQuery = "" }, Modifier.size(24.dp)) {
                                 Icon(
                                     Icons.Default.Close,
-                                    contentDescription = "Clear search",
+                                    contentDescription = tr("Clear search", "Effacer la recherche", "مسح البحث"),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -1486,12 +1621,12 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                     Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.MusicOff, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(12.dp))
-                        Text("Ayoo this Shi is empty", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                        Text(tr("Ayoo this Shi is empty", "Cette playlist est vide", "هذه القائمة فارغة تماماً"), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(16.dp))
                         Button({ showAddElements = true }) {
                             Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Add some elements to it")
+                            Text(tr("Add some elements to it", "Ajouter des éléments", "أضف بعض العناصر إليها"))
                         }
                     }
                 }
@@ -1531,8 +1666,21 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                     },
                     onDownloadSingle = { track ->
                         if (track.videoId !in downloadedIds && track.videoId !in activeDownloadIds) {
-                            vm.downloader.enqueueTracks(playlist?.title ?: track.title, listOf(track))
-                            toast(ctx, "Added \"${track.title}\" to download queue")
+                            val queueTitle = playlist?.let {
+                                if (it.playlistId == kurei.plait.app.data.PlaitRepository.FAVOURITES_PLAYLIST_ID && it.title == "Favourites") {
+                                    trLang(appLang, "Favourites", "Favoris", "المفضلة")
+                                } else it.title
+                            } ?: track.title
+                            vm.downloader.enqueueTracks(queueTitle, listOf(track))
+                            toast(
+                                ctx,
+                                trLang(
+                                    appLang,
+                                    "Added \"${track.title}\" to download queue",
+                                    "« ${track.title} » ajouté à la file de téléchargement",
+                                    "تمت إضافة \"${track.title}\" إلى قائمة التنزيل",
+                                ),
+                            )
                         }
                     },
                     vm = vm,
@@ -1547,15 +1695,23 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
     needDownloadTrack?.let { t ->
         AlertDialog(
             onDismissRequest = { needDownloadTrack = null },
-            title = { Text("Not downloaded yet") },
-            text = { Text("Download \"${t.title}\" first to play it offline.") },
+            title = { Text(tr("Not downloaded yet", "Pas encore téléchargé", "لم يتم تنزيله بعد")) },
+            text = {
+                Text(
+                    tr(
+                        "Download \"${t.title}\" first to play it offline.",
+                        "Téléchargez d'abord « ${t.title} » pour l'écouter hors ligne.",
+                        "قم بتنزيل \"${t.title}\" أولاً لتشغيله بدون إنترنت.",
+                    ),
+                )
+            },
             confirmButton = {
                 Button({
                     needDownloadTrack = null
                     vm.prepareDownloadTrack(t)
-                }) { Text("Download") }
+                }) { Text(tr("Download", "Télécharger", "تنزيل")) }
             },
-            dismissButton = { TextButton({ needDownloadTrack = null }) { Text("Cancel") } },
+            dismissButton = { TextButton({ needDownloadTrack = null }) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
         )
     }
 
@@ -1564,7 +1720,7 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
         val containing by vm.observePlaylistsContaining(t.videoId).collectAsState(emptyList())
         AlertDialog(
             onDismissRequest = { addTrackToOther = null },
-            title = { Text("Add to playlist") },
+            title = { Text(tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل")) },
             text = {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     allPlaylists.forEach { ps ->
@@ -1575,9 +1731,9 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(ps.playlist.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(localizedPlaylistTitle(ps.playlist.playlistId, ps.playlist.title), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (isAdded) {
-                                    Icon(Icons.Default.CheckCircle, "Added", tint = Color(0xFF4ADE80), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.CheckCircle, tr("Added", "Ajouté", "مضاف"), tint = Color(0xFF4ADE80), modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 Text("${ps.trackCount}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1586,20 +1742,29 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
                     }
                 }
             },
-            confirmButton = { TextButton({ addTrackToOther = null }) { Text("Done") } },
+            confirmButton = { TextButton({ addTrackToOther = null }) { Text(tr("Done", "Terminé", "تم")) } },
         )
     }
 
     if (showAddElements) AddElementsDialog(vm, busy) { showAddElements = false }
 
     if (showNewPreset) NameDialog(
-        "New preset", "", "Create", { showNewPreset = false },
-        validate = { n -> if (presets.any { it.name.equals(n.trim(), ignoreCase = true) }) "A preset with this name already exists" else null },
+        tr("New preset", "Nouveau préréglage", "إعداد مسبق جديد"), "", tr("Create", "Créer", "إنشاء"), { showNewPreset = false },
+        validate = { n ->
+            if (presets.any { it.name.equals(n.trim(), ignoreCase = true) }) {
+                trLang(appLang, "A preset with this name already exists", "Un préréglage portant ce nom existe déjà", "يوجد إعداد مسبق بهذا الاسم بالفعل")
+            } else null
+        },
     ) { vm.createPreset(it) }
     if (showRename) NameDialog(
-        "Rename preset", presets.firstOrNull { it.presetId == activeId }?.name.orEmpty(), "Save", { showRename = false },
+        tr("Rename preset", "Renommer le préréglage", "إعادة تسمية الإعداد المسبق"),
+        presets.firstOrNull { it.presetId == activeId }?.name.orEmpty(),
+        tr("Save", "Enregistrer", "حفظ"),
+        { showRename = false },
         validate = { n ->
-            if (presets.any { it.presetId != activeId && it.name.equals(n.trim(), ignoreCase = true) }) "A preset with this name already exists" else null
+            if (presets.any { it.presetId != activeId && it.name.equals(n.trim(), ignoreCase = true) }) {
+                trLang(appLang, "A preset with this name already exists", "Un préréglage portant ce nom existe déjà", "يوجد إعداد مسبق بهذا الاسم بالفعل")
+            } else null
         },
     ) { vm.renamePreset(it) }
     if (showExport) ExportDialog(
@@ -1608,7 +1773,7 @@ fun PlaylistScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Sna
             vm.exportCurrent(include) { json ->
                 (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("PlaiT playlist export", json))
-                toast(ctx, "Playlist export copied")
+                toast(ctx, trLang(appLang, "Playlist export copied", "Export de la playlist copié", "تم نسخ تصدير القائمة"))
                 showExport = false
             }
         },
@@ -1682,7 +1847,7 @@ private fun EditPlaylistDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit playlist") },
+        title = { Text(tr("Edit playlist", "Modifier la playlist", "تعديل القائمة")) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1712,7 +1877,7 @@ private fun EditPlaylistDialog(
                         ) {
                             Icon(Icons.Default.Image, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Change cover", fontSize = 12.sp)
+                            Text(tr("Change cover", "Changer la couverture", "تغيير الغلاف"), fontSize = 12.sp)
                         }
                         if (!calibratableSource.isNullOrBlank()) {
                             OutlinedButton(
@@ -1722,7 +1887,7 @@ private fun EditPlaylistDialog(
                             ) {
                                 Icon(Icons.Default.Crop, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Calibrate cover", fontSize = 12.sp)
+                                Text(tr("Calibrate cover", "Recadrer la couverture", "ضبط الغلاف"), fontSize = 12.sp)
                             }
                         }
                         if (!coverUri.isNullOrBlank()) {
@@ -1734,20 +1899,28 @@ private fun EditPlaylistDialog(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 modifier = Modifier.height(28.dp),
                             ) {
-                                Text("Reset to default", fontSize = 11.5.sp)
+                                Text(tr("Reset to default", "Réinitialiser par défaut", "إعادة للافتراضي"), fontSize = 11.5.sp)
                             }
                         }
                     }
                 }
 
                 OutlinedTextField(
-                    value = title,
+                    value = if (isFavourites) localizedPlaylistTitle(playlistId, title) else title,
                     onValueChange = { if (!isFavourites) title = it },
                     enabled = !isFavourites,
                     singleLine = true,
-                    label = { Text("Playlist name") },
+                    label = { Text(tr("Playlist name", "Nom de la playlist", "اسم القائمة")) },
                     supportingText = if (isFavourites) {
-                        { Text("Favourites playlist name cannot be changed") }
+                        {
+                            Text(
+                                tr(
+                                    "Favourites playlist name cannot be changed",
+                                    "Le nom de la playlist Favoris ne peut pas être modifié",
+                                    "لا يمكن تغيير اسم قائمة المفضلة",
+                                ),
+                            )
+                        }
                     } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1757,9 +1930,9 @@ private fun EditPlaylistDialog(
             TextButton(
                 enabled = isFavourites || title.isNotBlank(),
                 onClick = { onSave(if (isFavourites) "Favourites" else title.trim(), coverUri, originalSourceUri) },
-            ) { Text("Save") }
+            ) { Text(tr("Save", "Enregistrer", "حفظ")) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
     )
 
     if (showCalibrator && !calibratableSource.isNullOrBlank()) {
@@ -1790,14 +1963,14 @@ private fun NameDialog(
         title = { Text(title) },
         text = {
             OutlinedTextField(
-                text, { text = it }, singleLine = true, label = { Text("Name") },
+                text, { text = it }, singleLine = true, label = { Text(tr("Name", "Nom", "الاسم")) },
                 isError = error != null, supportingText = { error?.let { Text(it) } },
             )
         },
         confirmButton = {
             TextButton(enabled = text.isNotBlank() && error == null, onClick = { onConfirm(text); onDismiss() }) { Text(confirm) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
     )
 }
 @Composable
@@ -1834,7 +2007,12 @@ private fun TrackList(
             Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Default.SearchOff, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(10.dp))
-                Text("No tracks match \"$q\"", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(
+                    tr("No tracks match \"$q\"", "Aucun titre ne correspond à « $q »", "لا توجد مقاطع تطابق \"$q\""),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
         return
@@ -1971,11 +2149,11 @@ private fun TrackList(
                         if (!inSelectMode) {
                             if (lockedOffline) {
                                 IconButton({ onNeedDownload(row.track) }, modifier = Modifier.size(34.dp)) {
-                                    Icon(Icons.Default.DownloadForOffline, "Download to play offline", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.DownloadForOffline, tr("Download to play offline", "Télécharger pour écouter hors ligne", "تنزيل للتشغيل بدون إنترنت"), modifier = Modifier.size(18.dp))
                                 }
                             } else if (row.track.localUri != null) {
                                 IconButton({ onAddToPlaylist(row.track) }, modifier = Modifier.size(34.dp)) {
-                                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل"), modifier = Modifier.size(18.dp))
                                 }
                             } else {
                                 IconButton(
@@ -1986,13 +2164,13 @@ private fun TrackList(
                                         isDownloading -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                         isDownloaded -> Icon(
                                             Icons.Default.DownloadDone,
-                                            "Downloaded",
+                                            tr("Downloaded", "Téléchargé", "تم التنزيل"),
                                             tint = Color(0xFF4ADE80),
                                             modifier = Modifier.size(18.dp),
                                         )
                                         else -> Icon(
                                             Icons.Default.Download,
-                                            "Download track",
+                                            tr("Download track", "Télécharger le titre", "تنزيل المقطع"),
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -2001,7 +2179,7 @@ private fun TrackList(
                             IconButton({ vm.toggleHidden(row) }, modifier = Modifier.size(34.dp)) {
                                 Icon(
                                     if (row.isHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    "Toggle skip",
+                                    tr("Toggle skip", "Ignorer / Inclure", "تبديل التخطي"),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -2018,7 +2196,7 @@ private fun TrackList(
                                             vm.saveOrder(ids)
                                         },
                                     ),
-                                ) { Icon(Icons.Default.DragHandle, "Reorder", modifier = Modifier.size(18.dp)) }
+                                ) { Icon(Icons.Default.DragHandle, tr("Reorder", "Réorganiser", "إعادة الترتيب"), modifier = Modifier.size(18.dp)) }
                             }
                         }
                     }
@@ -2036,12 +2214,13 @@ private fun CommandSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     var script by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val ctx = LocalContext.current
+    val appLang = LocalAppLanguage.current
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             Modifier.verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp).padding(bottom = 24.dp).imePadding().navigationBarsPadding()
         ) {
-            Text("AI command", style = MaterialTheme.typography.titleLarge)
+            Text(tr("AI command", "Commande IA", "أمر الذكاء الاصطناعي"), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2049,7 +2228,11 @@ private fun CommandSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                         Icon(Icons.Default.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "Let an AI reorder your tracks for you: copy the list, send it to the AI, tell it what you want, then paste its reply below.",
+                            tr(
+                                "Let an AI reorder your tracks for you: copy the list, send it to the AI, tell it what you want, then paste its reply below.",
+                                "Laissez une IA réorganiser vos titres : copiez la liste, envoyez-la à l'IA, dites-lui ce que vous voulez, puis collez sa réponse ci-dessous.",
+                                "دع الذكاء الاصطناعي يعيد ترتيب مقاطعك: انسخ القائمة، أرسلها للذكاء الاصطناعي وأخبره بما تريد، ثم الصق رده أدناه.",
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -2057,15 +2240,15 @@ private fun CommandSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                         vm.exportText()?.let {
                             (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                                 .setPrimaryClip(ClipData.newPlainText("PlaiT tracklist", it))
-                            toast(ctx, "List copied")
+                            toast(ctx, trLang(appLang, "List copied", "Liste copiée", "تم نسخ القائمة"))
                         }
                     }) {
-                        Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Copy the list")
+                        Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Copy the list", "Copier la liste", "نسخ القائمة"))
                     }
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text("Paste your command here", style = MaterialTheme.typography.labelLarge)
+            Text(tr("Paste your command here", "Collez votre commande ici", "الصق الأمر هنا"), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 script, { script = it; result = null },
@@ -2078,13 +2261,13 @@ private fun CommandSheet(vm: MainViewModel, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ clipboardText(ctx)?.let { script = it; result = null } }) { Text("Paste") }
+                OutlinedButton({ clipboardText(ctx)?.let { script = it; result = null } }) { Text(tr("Paste", "Coller", "لصق")) }
                 Button(enabled = script.isNotBlank(), onClick = {
                     vm.applyCommand(script) { msg, ok ->
                         result = msg to ok
                         if (ok) { toast(ctx, msg); onDismiss() }
                     }
-                }) { Text("Apply") }
+                }) { Text(tr("Apply", "Appliquer", "تطبيق")) }
             }
         }
     }
@@ -2153,14 +2336,18 @@ private fun ExportDialog(
     var includeSettings by remember { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Export playlist") },
+        title = { Text(tr("Export playlist", "Exporter la playlist", "تصدير القائمة")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Include settings", style = MaterialTheme.typography.titleSmall)
+                        Text(tr("Include settings", "Inclure les paramètres", "تضمين الإعدادات"), style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "Keyframes, presets, track order, and hidden flags.",
+                            tr(
+                                "Keyframes, presets, track order, and hidden flags.",
+                                "Repères, préréglages, ordre des titres et éléments masqués.",
+                                "النقاط الزمنية، الإعدادات المسبقة، ترتيب المقاطع، والعناصر المخفية.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2172,11 +2359,11 @@ private fun ExportDialog(
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton({ onCopy(includeSettings) }) { Text("Copy") }
-                Button({ onSave(includeSettings) }) { Text("Save file") }
+                TextButton({ onCopy(includeSettings) }) { Text(tr("Copy", "Copier", "نسخ")) }
+                Button({ onSave(includeSettings) }) { Text(tr("Save file", "Enregistrer le fichier", "حفظ ملف")) }
             }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
     )
 }
 
@@ -2190,11 +2377,15 @@ private fun DuplicatesDialog(groups: List<DupGroup>, vm: MainViewModel) {
     }
     AlertDialog(
         onDismissRequest = { vm.dismissDuplicates() },
-        title = { Text("Duplicates found (${groups.size})") },
+        title = { Text(tr("Duplicates found (${groups.size})", "Doublons trouvés (${groups.size})", "تم العثور على مكررات (${groups.size})")) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "These songs appeared in more than one imported playlist. Uncheck copies to discard (hide) them.",
+                    tr(
+                        "These songs appeared in more than one imported playlist. Uncheck copies to discard (hide) them.",
+                        "Ces titres apparaissent dans plusieurs playlists importées. Décochez les copies à écarter (masquer).",
+                        "ظهرت هذه المقاطع في أكثر من قائمة مستوردة. ألغِ تحديد النسخ التي تريد استبعادها (إخفاءها).",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2203,6 +2394,7 @@ private fun DuplicatesDialog(groups: List<DupGroup>, vm: MainViewModel) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             g.copies.forEach { c ->
                                 val kept = keep[c.trackId] ?: true
+                                val copyPlaylistTitle = localizedPlaylistTitle(c.playlistId, c.playlistTitle)
                                 Row(
                                     Modifier.fillMaxWidth().clickable { keep[c.trackId] = !kept }.padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2210,7 +2402,7 @@ private fun DuplicatesDialog(groups: List<DupGroup>, vm: MainViewModel) {
                                     Checkbox(kept, { keep[c.trackId] = it })
                                     Column(Modifier.weight(1f)) {
                                         Text(c.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                        Text("${c.playlistTitle} · ${c.channel}", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        Text("$copyPlaylistTitle · ${c.channel}", maxLines = 1, overflow = TextOverflow.Ellipsis,
                                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -2226,14 +2418,14 @@ private fun DuplicatesDialog(groups: List<DupGroup>, vm: MainViewModel) {
                     // Auto-keep the first copy of each group and discard the rest
                     val toDiscard = groups.flatMap { g -> g.copies.drop(1).map { it.trackId } }
                     vm.resolveDuplicates(toDiscard)
-                }) { Text("Discard all") }
+                }) { Text(tr("Discard all", "Tout écarter", "استبعاد الكل")) }
                 Button({
                     val toDiscard = keep.filterValues { !it }.keys.toList()
                     vm.resolveDuplicates(toDiscard)
-                }) { Text("Apply") }
+                }) { Text(tr("Apply", "Appliquer", "تطبيق")) }
             }
         },
-        dismissButton = { TextButton({ vm.dismissDuplicates() }) { Text("Keep all") } },
+        dismissButton = { TextButton({ vm.dismissDuplicates() }) { Text(tr("Keep all", "Tout garder", "الاحتفاظ بالكل")) } },
     )
 }
 
@@ -2251,6 +2443,7 @@ fun VideoItemScreen(
     val blurPct by vm.settings.blurPercent.collectAsState()
     val isBlurred = track.videoId in blurredIds
     val s = LocalStrings.current
+    val appLang = LocalAppLanguage.current
     val ctx = LocalContext.current
     var showAddDialog by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -2258,9 +2451,9 @@ fun VideoItemScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Track", maxLines = 1) },
+                title = { Text(tr("Track", "Titre", "مقطع"), maxLines = 1) },
                 navigationIcon = {
-                    IconButton({ vm.closeVideoPage() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    IconButton({ vm.closeVideoPage() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back", "Retour", "رجوع")) }
                 },
                 actions = {
                     IconButton({
@@ -2273,11 +2466,12 @@ fun VideoItemScreen(
                         val isSc = SourceIds.isSoundCloudId(track.videoId)
                         Icon(
                             if (isSc) Icons.Default.GraphicEq else Icons.Default.SmartDisplay,
-                            if (isSc) "Open on SoundCloud" else "Open on YouTube",
+                            if (isSc) tr("Open on SoundCloud", "Ouvrir sur SoundCloud", "فتح في ساوند كلاود")
+                            else tr("Open on YouTube", "Ouvrir sur YouTube", "فتح في يوتيوب"),
                         )
                     }
                     IconButton({ showAddDialog = true }) {
-                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist")
+                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل"))
                     }
                 },
             )
@@ -2325,13 +2519,13 @@ fun VideoItemScreen(
                 Button({ vm.playSingleVideo(track) }) {
                     Icon(Icons.Default.PlayArrow, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Play")
+                    Text(tr("Play", "Lire", "تشغيل"))
                 }
                 FilledTonalIconButton({ vm.prepareDownloadSingleVideo(track) }) {
-                    Icon(Icons.Default.Download, "Download")
+                    Icon(Icons.Default.Download, tr("Download", "Télécharger", "تنزيل"))
                 }
                 FilledTonalIconButton({ showAddDialog = true }) {
-                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist")
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل"))
                 }
             }
         }
@@ -2340,11 +2534,18 @@ fun VideoItemScreen(
     if (showAddDialog) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Add to playlist") },
+            title = { Text(tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل")) },
             text = {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (playlists.isEmpty()) {
-                        Text("No playlists yet. Create one below.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            tr(
+                                "No playlists yet. Create one below.",
+                                "Aucune playlist pour l'instant. Créez-en une ci-dessous.",
+                                "لا توجد قوائم تشغيل بعد. أنشئ واحدة بالأسفل.",
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } else {
                         playlists.forEach { s ->
                             val isAdded = s.playlist.playlistId in containingIds
@@ -2356,9 +2557,9 @@ fun VideoItemScreen(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
                                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(s.playlist.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(localizedPlaylistTitle(s.playlist.playlistId, s.playlist.title), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (isAdded) {
-                                        Icon(Icons.Default.CheckCircle, "Added", tint = Color(0xFF4ADE80), modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.CheckCircle, tr("Added", "Ajouté", "مضاف"), tint = Color(0xFF4ADE80), modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
                                     }
                                     Text("${s.trackCount}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2369,14 +2570,20 @@ fun VideoItemScreen(
                 }
             },
             confirmButton = {
-                TextButton({ showAddDialog = false; showCreateDialog = true }) { Text("Create new playlist") }
+                TextButton({ showAddDialog = false; showCreateDialog = true }) { Text(tr("Create new playlist", "Créer une nouvelle playlist", "إنشاء قائمة جديدة")) }
             },
-            dismissButton = { TextButton({ showAddDialog = false }) { Text("Cancel") } },
+            dismissButton = { TextButton({ showAddDialog = false }) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
         )
     }
 
     if (showCreateDialog) {
-        NameDialog("New playlist", "", "Create & Add", { showCreateDialog = false }, validate = ::validatePlaylistName) { name ->
+        NameDialog(
+            tr("New playlist", "Nouvelle playlist", "قائمة تشغيل جديدة"),
+            "",
+            tr("Create & Add", "Créer et ajouter", "إنشاء وإضافة"),
+            { showCreateDialog = false },
+            validate = { validatePlaylistName(appLang, it) },
+        ) { name ->
             vm.createPlaylistWithVideo(name, track)
         }
     }
@@ -2389,11 +2596,15 @@ private fun AddElementsDialog(vm: MainViewModel, busy: Boolean, onDismiss: () ->
     var errors by remember { mutableStateOf<List<String>>(emptyList()) }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Add elements") },
+        title = { Text(tr("Add elements", "Ajouter des éléments", "إضافة عناصر")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Paste one or more YouTube or SoundCloud track or playlist links — put each link on its own line (a single link is fine too).",
+                    tr(
+                        "Paste one or more YouTube or SoundCloud track or playlist links — put each link on its own line (a single link is fine too).",
+                        "Collez un ou plusieurs liens de titres ou de playlists YouTube ou SoundCloud — mettez chaque lien sur sa propre ligne (un seul lien fonctionne aussi).",
+                        "الصق رابطاً واحداً أو أكثر لمقاطع أو قوائم يوتيوب أو ساوند كلاود — ضع كل رابط في سطر مستقل (يمكن لصق رابط واحد أيضاً).",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2405,7 +2616,7 @@ private fun AddElementsDialog(vm: MainViewModel, busy: Boolean, onDismiss: () ->
                 TextButton({ clipboardText(ctx)?.let { text = if (text.isBlank()) it else "$text\n$it" } }, enabled = !busy) {
                     Icon(Icons.Default.ContentPaste, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Paste")
+                    Text(tr("Paste", "Coller", "لصق"))
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (errors.isNotEmpty()) {
@@ -2418,9 +2629,9 @@ private fun AddElementsDialog(vm: MainViewModel, busy: Boolean, onDismiss: () ->
                 vm.addElementsToCurrent(text) { _, errs ->
                     if (errs.isEmpty()) onDismiss() else errors = errs
                 }
-            }) { Text("Add") }
+            }) { Text(tr("Add", "Ajouter", "إضافة")) }
         },
-        dismissButton = { TextButton(onDismiss, enabled = !busy) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss, enabled = !busy) { Text(tr("Cancel", "Annuler", "إلغاء")) } },
     )
 }
 
@@ -2696,7 +2907,7 @@ private fun SwipeToPlayPlaylist(
             ) {
                 Icon(
                     Icons.Default.PlayArrow,
-                    contentDescription = "Play from start",
+                    contentDescription = tr("Play from start", "Lire depuis le début", "التشغيل من البداية"),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size((24f + 8f * progress).dp),
                 )
@@ -2788,7 +2999,7 @@ private fun OfflineContentPage(
         ) {
             Icon(Icons.Default.FolderOpen, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Load folder from device")
+            Text(tr("Load folder from device", "Charger un dossier de l'appareil", "تحميل مجلد من الجهاز"))
         }
         Spacer(Modifier.height(12.dp))
         if (offlinePlaylists.isEmpty()) {
@@ -2828,8 +3039,8 @@ private fun OfflineContentPage(
                                     modifier = Modifier.size(60.dp).clip(RoundedCornerShape(14.dp)),
                                 )
                                 Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                    Text(ps.playlist.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text("${ps.trackCount} tracks", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                    Text(localizedPlaylistTitle(pid, ps.playlist.title), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(localizedTrackCount(ps.trackCount), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                                 }
                                 Icon(Icons.Default.OfflinePin, null, tint = MaterialTheme.colorScheme.primary)
                             }
@@ -2912,9 +3123,17 @@ fun DownloadBackgroundPill(
             DownloadProgressRing(session.progressFraction, Modifier.size(40.dp))
             Column(Modifier.weight(1f)) {
                 val titleText = if (session.phase == kurei.plait.app.data.remote.DownloadPhase.READY) {
-                    "Queued: ${session.title} (${session.activeCount})"
+                    tr(
+                        "Queued: ${session.title} (${session.activeCount})",
+                        "En attente : ${session.title} (${session.activeCount})",
+                        "في الانتظار: ${session.title} (${session.activeCount})",
+                    )
                 } else {
-                    "Downloading: ${session.title} (${session.doneCount}/${session.activeCount})"
+                    tr(
+                        "Downloading: ${session.title} (${session.doneCount}/${session.activeCount})",
+                        "Téléchargement : ${session.title} (${session.doneCount}/${session.activeCount})",
+                        "جاري التنزيل: ${session.title} (${session.doneCount}/${session.activeCount})",
+                    )
                 }
                 Text(
                     titleText,
@@ -2922,9 +3141,10 @@ fun DownloadBackgroundPill(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                val readyText = tr("Ready to start", "Prêt à démarrer", "جاهز للبدء")
                 val sub = buildString {
                     if (session.phase == kurei.plait.app.data.remote.DownloadPhase.READY) {
-                        append(if (session.totalKnownBytes > 0L) fmtMb(session.totalKnownBytes) else "Ready to start")
+                        append(if (session.totalKnownBytes > 0L) fmtMb(session.totalKnownBytes) else readyText)
                     } else {
                         append("${fmtMb(session.totalDownloadedBytes)} / ${fmtMb(session.totalKnownBytes)}")
                         if (speed.isNotEmpty()) append(" · $speed")
@@ -2944,7 +3164,7 @@ fun DownloadBackgroundPill(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     modifier = Modifier.height(32.dp),
                 ) {
-                    Text("Start", style = MaterialTheme.typography.labelMedium)
+                    Text(tr("Start", "Démarrer", "بدء"), style = MaterialTheme.typography.labelMedium)
                 }
             }
             FilledTonalButton(
@@ -2952,7 +3172,7 @@ fun DownloadBackgroundPill(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.height(32.dp),
             ) {
-                Text("Open", style = MaterialTheme.typography.labelMedium)
+                Text(tr("Open", "Ouvrir", "فتح"), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -3038,16 +3258,22 @@ fun DownloadWindowDialog(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Download: ${session.title}",
+                            tr("Download: ${session.title}", "Téléchargement : ${session.title}", "تنزيل: ${session.title}"),
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val tracksProgress = tr(
+                            "${session.doneCount} / ${session.activeCount} tracks",
+                            "${session.doneCount} / ${session.activeCount} titres",
+                            "${session.doneCount} / ${session.activeCount} مقطع",
+                        )
+                        val calcText = tr("Calculating…", "Calcul…", "جاري الحساب…")
                         val sizeLabel = if (session.calculatingSize) {
-                            if (session.totalKnownBytes > 0L) "${session.doneCount} / ${session.activeCount} tracks · Calculating… (${fmtMb(session.totalKnownBytes)})"
-                            else "${session.doneCount} / ${session.activeCount} tracks · Calculating…"
+                            if (session.totalKnownBytes > 0L) "$tracksProgress · $calcText (${fmtMb(session.totalKnownBytes)})"
+                            else "$tracksProgress · $calcText"
                         } else {
-                            "${session.doneCount} / ${session.activeCount} tracks · ${fmtMb(session.totalDownloadedBytes)} / ${fmtMb(session.totalKnownBytes)}"
+                            "$tracksProgress · ${fmtMb(session.totalDownloadedBytes)} / ${fmtMb(session.totalKnownBytes)}"
                         }
                         Text(
                             sizeLabel,
@@ -3079,14 +3305,14 @@ fun DownloadWindowDialog(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.Folder, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                folderLabel,
+                                localizedFolderLabel(folderUri, folderLabel),
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                "${fmtGbOrMb(freeBytes)} free",
+                                tr("${fmtGbOrMb(freeBytes)} free", "${fmtGbOrMb(freeBytes)} libre", "${fmtGbOrMb(freeBytes)} متاح"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -3095,7 +3321,7 @@ fun DownloadWindowDialog(
                                     onClick = { settings.setDownloadFolder(null) },
                                     modifier = Modifier.size(22.dp),
                                 ) {
-                                    Icon(Icons.Default.Refresh, "Reset to default folder", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(Icons.Default.Refresh, tr("Reset to default folder", "Réinitialiser le dossier par défaut", "إعادة إلى المجلد الافتراضي"), modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -3130,6 +3356,7 @@ fun DownloadWindowDialog(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.width(8.dp))
+                            val searchTracksPlaceholder = tr("Search tracks...", "Rechercher des titres...", "البحث في المقاطع...")
                             BasicTextField(
                                 value = query,
                                 onValueChange = { query = it },
@@ -3140,7 +3367,7 @@ fun DownloadWindowDialog(
                                 decorationBox = { inner ->
                                     if (query.isEmpty()) {
                                         Text(
-                                            "Search tracks...",
+                                            searchTracksPlaceholder,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -3150,7 +3377,7 @@ fun DownloadWindowDialog(
                             )
                             if (query.isNotEmpty()) {
                                 IconButton(onClick = { query = "" }, modifier = Modifier.size(24.dp)) {
-                                    Icon(Icons.Default.Close, "Clear", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Close, tr("Clear", "Effacer", "مسح"), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -3162,7 +3389,7 @@ fun DownloadWindowDialog(
                             selectMode = !selectMode
                             if (!selectMode) selectedIds.clear()
                         },
-                        label = { Text(if (selectMode) "Done" else "Select") },
+                        label = { Text(if (selectMode) tr("Done", "Terminé", "تم") else tr("Select", "Sélectionner", "تحديد")) },
                         leadingIcon = {
                             Icon(
                                 if (selectMode) Icons.Default.Close else Icons.Default.Checklist,
@@ -3207,7 +3434,7 @@ fun DownloadWindowDialog(
                         item(key = "hdr_working") {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
-                                    "WORKING NOW",
+                                    tr("WORKING NOW", "EN COURS", "جاري التنزيل الآن"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -3242,12 +3469,12 @@ fun DownloadWindowDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "FAILED (${failedItems.size})",
+                                    tr("FAILED (${failedItems.size})", "ÉCHECS (${failedItems.size})", "فشل (${failedItems.size})"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.error,
                                 )
                                 Text(
-                                    "Retry All",
+                                    tr("Retry All", "Tout réessayer", "إعادة محاولة الكل"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.clickable { downloader.retryFailed() }.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -3277,7 +3504,8 @@ fun DownloadWindowDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    if (query.isBlank()) "QUEUED (Drag ≡ to rearrange)" else "QUEUED",
+                                    if (query.isBlank()) tr("QUEUED (Drag ≡ to rearrange)", "EN ATTENTE (Glisser ≡ pour réorganiser)", "في الانتظار (اسحب ≡ للترتيب)")
+                                    else tr("QUEUED", "EN ATTENTE", "في الانتظار"),
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -3309,7 +3537,7 @@ fun DownloadWindowDialog(
                     if (doneItems.isNotEmpty()) {
                         item(key = "hdr_done") {
                             Text(
-                                "DONE (${doneItems.size})",
+                                tr("DONE (${doneItems.size})", "TERMINÉS (${doneItems.size})", "مكتمل (${doneItems.size})"),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = Color(0xFF4ADE80),
                                 modifier = Modifier.padding(top = 4.dp),
@@ -3331,7 +3559,7 @@ fun DownloadWindowDialog(
                     if (skippedItems.isNotEmpty()) {
                         item(key = "hdr_skipped") {
                             Text(
-                                "SKIPPED (${skippedItems.size})",
+                                tr("SKIPPED (${skippedItems.size})", "IGNORÉS (${skippedItems.size})", "تم تخطيه (${skippedItems.size})"),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp),
@@ -3377,7 +3605,7 @@ fun DownloadWindowDialog(
                                 }
                             },
                         ) {
-                            Text(if (allSelected) "Clear" else "Select All")
+                            Text(if (allSelected) tr("Clear", "Effacer", "مسح") else tr("Select All", "Tout sélectionner", "تحديد الكل"))
                         }
                         Button(
                             onClick = {
@@ -3391,7 +3619,7 @@ fun DownloadWindowDialog(
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             ),
                         ) {
-                            Text("Skip Selected (${selectedIds.size})")
+                            Text(tr("Skip Selected (${selectedIds.size})", "Ignorer la sélection (${selectedIds.size})", "تخطي المحدد (${selectedIds.size})"))
                         }
                     }
                 } else {
@@ -3405,7 +3633,7 @@ fun DownloadWindowDialog(
                                 onClick = { downloader.cancel() },
                                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                             ) {
-                                Text("Cancel")
+                                Text(tr("Cancel", "Annuler", "إلغاء"))
                             }
                         } else {
                             Spacer(Modifier.width(1.dp))
@@ -3416,18 +3644,18 @@ fun DownloadWindowDialog(
                                 session.phase == kurei.plait.app.data.remote.DownloadPhase.PAUSED
                             ) {
                                 FilledTonalButton(onClick = { downloader.minimize() }) {
-                                    Text("Background")
+                                    Text(tr("Background", "Arrière-plan", "في الخلفية"))
                                 }
                             }
                             when (session.phase) {
                                 kurei.plait.app.data.remote.DownloadPhase.READY ->
-                                    Button({ downloader.start() }, enabled = session.activeCount > 0) { Text("Start") }
+                                    Button({ downloader.start() }, enabled = session.activeCount > 0) { Text(tr("Start", "Démarrer", "بدء")) }
                                 kurei.plait.app.data.remote.DownloadPhase.RUNNING ->
-                                    Button({ downloader.pause() }) { Text("Pause") }
+                                    Button({ downloader.pause() }) { Text(tr("Pause", "Pause", "إيقاف مؤقت")) }
                                 kurei.plait.app.data.remote.DownloadPhase.PAUSED ->
-                                    Button({ downloader.resume() }) { Text("Resume") }
+                                    Button({ downloader.resume() }) { Text(tr("Resume", "Reprendre", "استئناف")) }
                                 kurei.plait.app.data.remote.DownloadPhase.DONE ->
-                                    Button({ downloader.dismiss() }) { Text("Done") }
+                                    Button({ downloader.dismiss() }) { Text(tr("Done", "Terminé", "تم")) }
                             }
                         }
                     }
@@ -3494,13 +3722,15 @@ private fun DownloadTrackCard(
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+                val failedFallback = tr("Failed", "Échec", "فشل")
+                val pendingSizeLabel = tr("Pending size", "Taille en attente", "حجم قيد الانتظار")
                 val subtitle = buildString {
                     if (item.channel.isNotBlank()) append("${item.channel} · ")
                     when {
                         isWorking && item.totalBytes > 0L -> append("${fmtMb(item.bytesRead)} / ${fmtMb(item.totalBytes)}")
                         isDone -> append(fmtMb(item.bytesRead))
                         item.totalBytes > 0L -> append(fmtMb(item.totalBytes))
-                        else -> append(if (isFailed) (item.error ?: "Failed") else "Pending size")
+                        else -> append(if (isFailed) (item.error ?: failedFallback) else pendingSizeLabel)
                     }
                 }
                 Text(
@@ -3531,7 +3761,7 @@ private fun DownloadTrackCard(
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         ),
                     ) {
-                        Text("↻ Retry", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                        Text(tr("↻ Retry", "↻ Réessayer", "↻ إعادة"), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
                     }
                 }
                 isDone -> Text("✓", color = Color(0xFF4ADE80), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
@@ -3543,22 +3773,22 @@ private fun DownloadTrackCard(
                     Text("…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 status == kurei.plait.app.data.remote.ItemStatus.PAUSED -> {
-                    Text("Paused", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Paused", "En pause", "متوقف مؤقتاً"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 status == kurei.plait.app.data.remote.ItemStatus.SKIPPED -> {
                     TextButton(onClick = onSkipToggle, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                        Text("Restore", style = MaterialTheme.typography.labelSmall)
+                        Text(tr("Restore", "Restaurer", "استعادة"), style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 status == kurei.plait.app.data.remote.ItemStatus.QUEUED && !selectMode -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onSkipToggle, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp), modifier = Modifier.height(28.dp)) {
-                            Text("Skip", style = MaterialTheme.typography.labelSmall)
+                            Text(tr("Skip", "Ignorer", "تخطي"), style = MaterialTheme.typography.labelSmall)
                         }
                         if (dragModifier != null) {
                             Icon(
                                 Icons.Default.DragHandle,
-                                contentDescription = "Rearrange",
+                                contentDescription = tr("Rearrange", "Réorganiser", "إعادة الترتيب"),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = dragModifier.size(20.dp),
                             )
@@ -3695,10 +3925,18 @@ private fun SettingsPage(
                 Icon(Icons.Default.VolumeUp, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Volume shortcuts", style = MaterialTheme.typography.titleMedium)
-                    Text("Screen-off volume button patterns & actions", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Volume shortcuts", "Raccourcis volume", "اختصارات أزرار الصوت"), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        tr(
+                            "Screen-off volume button patterns & actions",
+                            "Combinaisons des boutons de volume écran éteint",
+                            "أنماط وإجراءات أزرار الصوت عند إغلاق الشاشة",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -3717,10 +3955,12 @@ private fun SettingsPage(
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Folder, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(14.dp))
+                val displayFolder = localizedFolderLabel(dlFolderUri, dlFolderLabel)
+                val freeStr = tr("${fmtGbOrMb(dlFreeBytes)} free", "${fmtGbOrMb(dlFreeBytes)} libre", "${fmtGbOrMb(dlFreeBytes)} متاح")
                 Column(Modifier.weight(1f)) {
-                    Text("Download folder", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("Download folder", "Dossier de téléchargement", "مجلد التنزيل"), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "$dlFolderLabel · ${fmtGbOrMb(dlFreeBytes)} free",
+                        "$displayFolder · $freeStr",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -3729,10 +3969,10 @@ private fun SettingsPage(
                 }
                 if (dlFolderUri != null) {
                     TextButton(onClick = { vm.settings.setDownloadFolder(null) }) {
-                        Text("Default")
+                        Text(tr("Default", "Par défaut", "الافتراضي"))
                     }
                 } else {
-                    Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -3752,19 +3992,23 @@ private fun SettingsPage(
                 )
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Mobile data usage", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("Mobile data usage", "Données mobiles", "استخدام بيانات الهاتف"), style = MaterialTheme.typography.titleMedium)
+                    val actionLbl = localizedDataLimitAction(dataLimitAction)
+                    val dsOnLbl = tr("Data Saver on", "Économiseur activé", "موفر البيانات مفعل")
+                    val dsAutoLbl = tr("Data Saver auto", "Économiseur auto", "موفر البيانات تلقائي")
+                    val offLbl = tr("Off", "Désactivé", "متوقف")
                     val summary = buildList {
-                        if (dataLimitEnabled) add("$dataLimitVal ${dataLimitUnit.label} · ${dataLimitAction.label}")
-                        if (dsEnabled) add("Data Saver on")
-                        else if (dsAutoMobile) add("Data Saver auto")
-                    }.joinToString(" · ").ifBlank { "Off" }
+                        if (dataLimitEnabled) add("$dataLimitVal ${dataLimitUnit.label} · $actionLbl")
+                        if (dsEnabled) add(dsOnLbl)
+                        else if (dsAutoMobile) add(dsAutoLbl)
+                    }.joinToString(" · ").ifBlank { offLbl }
                     Text(
                         summary,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -3779,9 +4023,13 @@ private fun SettingsPage(
                 Icon(Icons.Default.Headphones, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Run in background", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("Run in background", "Exécuter en arrière-plan", "التشغيل في الخلفية"), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Keep playing when closed from recents · Tap to open system background settings",
+                        tr(
+                            "Keep playing when closed from recents · Tap to open system background settings",
+                            "Continuer la lecture même fermé des récents · Appuyez pour ouvrir les paramètres système",
+                            "متابعة التشغيل عند إغلاق التطبيق من القائمة الحديثة · اضغط لفتح إعدادات الخلفية للنظام",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -3807,20 +4055,22 @@ private fun SettingsPage(
                 Icon(Icons.Default.ImportExport, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Import / Export", style = MaterialTheme.typography.titleMedium)
-                    Text("Back up or selectively restore playlists, presets, favorites & following", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Import / Export", "Importer / Exporter", "استيراد / تصدير"), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        tr(
+                            "Back up or selectively restore playlists, presets, favorites & following",
+                            "Sauvegarder ou restaurer sélectivement vos playlists, préréglages, favoris et abonnements",
+                            "نسخ احتياطي أو استعادة انتقائية لقوائم التشغيل والإعدادات المسبقة والمفضلة والمتابَعين",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         // 5. Feedback & Support (opens tickets screen)
-        val feedbackLang = when (lang) {
-            AppLanguage.AR -> "ar"
-            AppLanguage.FR -> "fr"
-            AppLanguage.EN -> "en"
-            AppLanguage.SYSTEM -> java.util.Locale.getDefault().language.lowercase(java.util.Locale.US)
-        }
         Surface(
             onClick = onOpenFeedback,
             shape = RoundedCornerShape(20.dp),
@@ -3831,24 +4081,20 @@ private fun SettingsPage(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        when (feedbackLang) {
-                            "ar" -> "الدعم والملاحظات"
-                            "fr" -> "Support & Avis"
-                            else -> "Feedback & Support"
-                        },
+                        tr("Feedback & Support", "Support & Avis", "الدعم والملاحظات"),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        when (feedbackLang) {
-                            "ar" -> "الإبلاغ عن مشكلة أو اقتراح ميزة أو طرح سؤال"
-                            "fr" -> "Signaler un bug, proposer une idée ou poser une question"
-                            else -> "Report bugs, request features, or contact support"
-                        },
+                        tr(
+                            "Report bugs, request features, or contact support",
+                            "Signaler un bug, proposer une idée ou poser une question",
+                            "الإبلاغ عن مشكلة أو اقتراح ميزة أو طرح سؤال",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -3862,10 +4108,18 @@ private fun SettingsPage(
                 Icon(Icons.Default.Favorite, null, tint = Color(0xFFFF5E5B))
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Support", style = MaterialTheme.typography.titleMedium)
-                    Text("Ko-fi, project page & community reviews", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(tr("Support", "Soutenir", "دعم التطبيق"), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        tr(
+                            "Ko-fi, project page & community reviews",
+                            "Ko-fi, page du projet et avis de la communauté",
+                            "صفحة المشروع على Ko-fi ومراجعات المجتمع",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -3880,9 +4134,13 @@ private fun SettingsPage(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.about, style = MaterialTheme.typography.titleMedium)
-                    Text("PlaiT (PLAY + IT) · v1.0", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        tr("PlaiT (PLAY + IT) · v1.0", "PlaiT (PLAY + IT) · v1.0", "PlaiT (PLAY + IT) · الإصدار 1.0"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -3931,7 +4189,7 @@ private fun SettingsPage(
                     }
                 }
             },
-            confirmButton = { TextButton({ showBlurDialog = false }) { Text("Done") } },
+            confirmButton = { TextButton({ showBlurDialog = false }) { Text(tr("Done", "Terminé", "تم")) } },
         )
     }
 }
@@ -3954,7 +4212,7 @@ private fun DataSaverDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.DataSaverOn, null, tint = Color(0xFF4ADE80))
-                Text("Data Saver")
+                Text(tr("Data Saver", "Économiseur de données", "موفر البيانات"))
             }
         },
         text = {
@@ -3966,14 +4224,22 @@ private fun DataSaverDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 DataSaverToggleRow(
-                    title = "Enable Data Saver",
-                    subtitle = "Master switch for all selected methods below",
+                    title = tr("Enable Data Saver", "Activer l'économiseur de données", "تفعيل موفر البيانات"),
+                    subtitle = tr(
+                        "Master switch for all selected methods below",
+                        "Interrupteur principal pour toutes les options choisies ci-dessous",
+                        "المفتاح الرئيسي لجميع طرق التوفير المحددة أدناه",
+                    ),
                     checked = enabled,
                     onCheckedChange = { vm.settings.setDataSaverEnabled(it) },
                 )
                 DataSaverToggleRow(
-                    title = "Auto-enable on mobile data",
-                    subtitle = "Turns on automatically when off Wi-Fi",
+                    title = tr("Auto-enable on mobile data", "Activer auto. sur données mobiles", "تفعيل تلقائي على بيانات الهاتف"),
+                    subtitle = tr(
+                        "Turns on automatically when off Wi-Fi",
+                        "S'active automatiquement hors Wi-Fi",
+                        "يعمل تلقائياً عند عدم الاتصال بشبكة Wi-Fi",
+                    ),
                     checked = autoMobile,
                     onCheckedChange = { vm.settings.setDataSaverAutoOnMobile(it) },
                 )
@@ -3981,46 +4247,66 @@ private fun DataSaverDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                 Text(
-                    "DATA SAVING METHODS",
+                    tr("DATA SAVING METHODS", "MÉTHODES D'ÉCONOMIE", "طرق توفير البيانات"),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.primary,
                 )
 
                 DataSaverToggleRow(
-                    title = "Low-bitrate audio",
-                    subtitle = "Stream ~48–64 kbps Opus (~60% less data)",
+                    title = tr("Low-bitrate audio", "Audio bas débit", "صوت بمعدل بت منخفض"),
+                    subtitle = tr(
+                        "Stream ~48–64 kbps Opus (~60% less data)",
+                        "Flux Opus ~48–64 kbps (~60 % de données en moins)",
+                        "بث صوت Opus بسرعة 48–64 ك.ب/ث (~60% بيانات أقل)",
+                    ),
                     checked = lowBitrate,
                     onCheckedChange = { vm.settings.setDsLowBitrateAudio(it) },
                 )
                 DataSaverToggleRow(
-                    title = "Pause background sync",
-                    subtitle = "Skip auto playlist, creator & avatar refreshes",
+                    title = tr("Pause background sync", "Suspendre la synchro en arrière-plan", "إيقاف المزامنة في الخلفية"),
+                    subtitle = tr(
+                        "Skip auto playlist, creator & avatar refreshes",
+                        "Ignorer l'actualisation auto des playlists, créateurs et avatars",
+                        "تخطي التحديث التلقائي للقوائم وصناع المحتوى والصور",
+                    ),
                     checked = pauseBg,
                     onCheckedChange = { vm.settings.setDsPauseBackgroundSync(it) },
                 )
                 DataSaverToggleRow(
-                    title = "Lighter thumbnails",
-                    subtitle = "Load smaller cover & thumbnail resolutions",
+                    title = tr("Lighter thumbnails", "Miniatures allégées", "صور مصغرة أخف"),
+                    subtitle = tr(
+                        "Load smaller cover & thumbnail resolutions",
+                        "Charger des couvertures et miniatures en basse résolution",
+                        "تحميل الأغلفة والصور المصغرة بدقة أصغر",
+                    ),
                     checked = lighterThumbs,
                     onCheckedChange = { vm.settings.setDsLighterThumbnails(it) },
                 )
                 DataSaverToggleRow(
-                    title = "Cache-only images (Extreme)",
-                    subtitle = "Never download new images; use cached only",
+                    title = tr("Cache-only images (Extreme)", "Images en cache uniquement (Extrême)", "الصور من الذاكرة المؤقتة فقط (قصوى)"),
+                    subtitle = tr(
+                        "Never download new images; use cached only",
+                        "Ne jamais télécharger de nouvelles images ; utiliser uniquement le cache",
+                        "عدم تنزيل صور جديدة أبداً والاكتفاء بالمحفوظة مؤقتاً",
+                    ),
                     checked = cacheOnly,
                     onCheckedChange = { vm.settings.setDsCacheOnlyImages(it) },
                 )
                 DataSaverToggleRow(
-                    title = "Lean audio buffer",
-                    subtitle = "Buffer ~15s ahead so skipping wastes less data",
+                    title = tr("Lean audio buffer", "Tampon audio réduit", "تخزين مؤقت خفيف للصوت"),
+                    subtitle = tr(
+                        "Buffer ~15s ahead so skipping wastes less data",
+                        "Précharger ~15 s pour gaspiller moins de données en passant un titre",
+                        "تحميل ~15 ثانية مسبقاً لتقليل استهلاك البيانات عند التخطي",
+                    ),
                     checked = leanBuf,
                     onCheckedChange = { vm.settings.setDsLeanBuffering(it) },
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+            TextButton(onClick = onDismiss) { Text(tr("Done", "Terminé", "تم")) }
         },
     )
 }
@@ -4049,6 +4335,7 @@ private fun DataSaverToggleRow(
 @Composable
 private fun AboutPage(onBack: () -> Unit) {
     val s = LocalStrings.current
+    val appLang = LocalAppLanguage.current
     val ctx = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
@@ -4066,7 +4353,7 @@ private fun AboutPage(onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(s.about) },
                 navigationIcon = {
-                    IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back", "Retour", "رجوع")) }
                 },
             )
         },
@@ -4118,14 +4405,14 @@ private fun AboutPage(onBack: () -> Unit) {
                     Spacer(Modifier.height(14.dp))
                     Text("PlaiT", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "PLAY + IT · v$currentVersion",
+                        tr("PLAY + IT · v$currentVersion", "PLAY + IT · v$currentVersion", "PLAY + IT · الإصدار $currentVersion"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.primary,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Built by Kurei · kurei.plait.app",
+                        tr("Built by Kurei · kurei.plait.app", "Conçu par Kurei · kurei.plait.app", "تطوير Kurei · kurei.plait.app"),
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant,
                     )
@@ -4149,12 +4436,22 @@ private fun AboutPage(onBack: () -> Unit) {
                     scope.launch {
                         when (val res = kurei.plait.app.data.remote.PlaitUpdateManager.checkLatestRelease(ctx)) {
                             is kurei.plait.app.data.remote.ReleaseCheckResult.UpToDate -> {
-                                updateStatusMsg = "You're on the latest version (v${res.currentVersion})"
+                                updateStatusMsg = trLang(
+                                    appLang,
+                                    "You're on the latest version (v${res.currentVersion})",
+                                    "Vous utilisez la dernière version (v${res.currentVersion})",
+                                    "أنت تستخدم أحدث إصدار (v${res.currentVersion})",
+                                )
                                 updateStatusIsError = false
                             }
                             is kurei.plait.app.data.remote.ReleaseCheckResult.UpdateAvailable -> {
                                 availableUpdate = res
-                                updateStatusMsg = "Update available: v${res.versionName}"
+                                updateStatusMsg = trLang(
+                                    appLang,
+                                    "Update available: v${res.versionName}",
+                                    "Mise à jour disponible : v${res.versionName}",
+                                    "يتوفر تحديث: v${res.versionName}",
+                                )
                                 updateStatusIsError = false
                             }
                             is kurei.plait.app.data.remote.ReleaseCheckResult.Error -> {
@@ -4177,9 +4474,14 @@ private fun AboutPage(onBack: () -> Unit) {
                 ) {
                     Icon(Icons.Default.SystemUpdate, null, tint = colors.primary)
                     Column(Modifier.weight(1f)) {
-                        Text("Check for Updates", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            updateStatusMsg ?: "Current version: v$currentVersion",
+                            if (checkingUpdate) tr("Checking...", "Vérification...", "جاري التحقق...")
+                            else tr("Check for Updates", "Vérifier les mises à jour", "التحقق من التحديثات"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            updateStatusMsg ?: tr("Current version: v$currentVersion", "Version actuelle : v$currentVersion", "الإصدار الحالي: v$currentVersion"),
                             style = MaterialTheme.typography.bodySmall,
                             color = when {
                                 updateStatusIsError -> colors.error
@@ -4220,14 +4522,14 @@ private fun AboutPage(onBack: () -> Unit) {
                 ) {
                     Icon(Icons.Default.Code, null, tint = colors.primary)
                     Column(Modifier.weight(1f)) {
-                        Text("GitHub Source Code", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(tr("GitHub Source Code", "Code source GitHub", "الكود المصدري على GitHub"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             "github.com/Kurei1/PlaiT",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.primary,
                         )
                     }
-                    Icon(Icons.Default.OpenInNew, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -4245,9 +4547,13 @@ private fun AboutPage(onBack: () -> Unit) {
                 ) {
                     Icon(Icons.Default.VerifiedUser, null, tint = Color(0xFF34D399))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Privacy First", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(tr("Privacy First", "Confidentialité avant tout", "الخصوصية أولاً"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
-                            "No ads, no trackers, no account required. Your playlists and library stay on your device.",
+                            tr(
+                                "No ads, no trackers, no account required. Your playlists and library stay on your device.",
+                                "Sans publicité, sans traqueurs, sans compte requis. Vos playlists et votre bibliothèque restent sur votre appareil.",
+                                "بدون إعلانات أو تتبع أو حساب. تبقى قوائم التشغيل ومكتبتك محفوظة على جهازك.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
@@ -4271,20 +4577,34 @@ private fun AboutPage(onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(Icons.Default.Gavel, null, tint = colors.primary, modifier = Modifier.size(18.dp))
-                        Text("License & Open-Source Credits", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(tr("License & Open-Source Credits", "Licence et crédits Open Source", "الترخيص وحقوق المصادر المفتوحة"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        "Licensed under the GNU General Public License v3.0 (GPL-3.0).",
+                        tr(
+                            "Licensed under the GNU General Public License v3.0 (GPL-3.0).",
+                            "Sous licence GNU General Public License v3.0 (GPL-3.0).",
+                            "مرخّص بموجب رخصة جنو العمومية الإصدار 3.0 (GPL-3.0).",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurface,
                         fontWeight = FontWeight.Medium,
                     )
                     HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.25f), modifier = Modifier.padding(vertical = 4.dp))
                     Text(
-                        "• NewPipeExtractor (TeamNewPipe) — GPL-3.0\n" +
-                            "• AndroidX, Jetpack Compose, Media3 & Room — Apache 2.0\n" +
-                            "• OkHttp & Coil 3 — Apache 2.0\n" +
-                            "• Reorderable & Kotlin Coroutines — Apache 2.0",
+                        tr(
+                            "• NewPipeExtractor (TeamNewPipe) — GPL-3.0\n" +
+                                "• AndroidX, Jetpack Compose, Media3 & Room — Apache 2.0\n" +
+                                "• OkHttp & Coil 3 — Apache 2.0\n" +
+                                "• Reorderable & Kotlin Coroutines — Apache 2.0",
+                            "• NewPipeExtractor (TeamNewPipe) — GPL-3.0\n" +
+                                "• AndroidX, Jetpack Compose, Media3 et Room — Apache 2.0\n" +
+                                "• OkHttp et Coil 3 — Apache 2.0\n" +
+                                "• Reorderable et Kotlin Coroutines — Apache 2.0",
+                            "• NewPipeExtractor (TeamNewPipe) — GPL-3.0\n" +
+                                "• AndroidX و Jetpack Compose و Media3 و Room — Apache 2.0\n" +
+                                "• OkHttp و Coil 3 — Apache 2.0\n" +
+                                "• Reorderable و Kotlin Coroutines — Apache 2.0",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         lineHeight = 18.sp,
@@ -4303,14 +4623,19 @@ private fun AboutPage(onBack: () -> Unit) {
 
         AlertDialog(
             onDismissRequest = { if (!isDownloading) availableUpdate = null },
-            title = { Text("Update Available · v${upd.versionName}", fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    tr("Update Available · v${upd.versionName}", "Mise à jour disponible · v${upd.versionName}", "تحديث متاح · v${upd.versionName}"),
+                    fontWeight = FontWeight.Bold,
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(upd.releaseNotes, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     when (val st = downloadState) {
                         is kurei.plait.app.data.remote.UpdateDownloadState.Resolving -> {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            Text("Resolving download…", style = MaterialTheme.typography.labelSmall)
+                            Text(tr("Resolving download…", "Préparation du téléchargement…", "جاري تجهيز التنزيل…"), style = MaterialTheme.typography.labelSmall)
                         }
                         is kurei.plait.app.data.remote.UpdateDownloadState.Downloading -> {
                             LinearProgressIndicator(progress = { st.progressFraction }, modifier = Modifier.fillMaxWidth())
@@ -4346,7 +4671,10 @@ private fun AboutPage(onBack: () -> Unit) {
                     },
                     enabled = !isDownloading,
                 ) {
-                    Text(if (readyFile != null) "Install Update" else "Download Update")
+                    Text(
+                        if (readyFile != null) tr("Install Update", "Installer la mise à jour", "تثبيت التحديث")
+                        else tr("Download Update", "Télécharger la mise à jour", "تنزيل التحديث"),
+                    )
                 }
             },
             dismissButton = {
@@ -4355,7 +4683,7 @@ private fun AboutPage(onBack: () -> Unit) {
                         if (isDownloading) kurei.plait.app.data.remote.PlaitUpdateManager.cancelDownload()
                         availableUpdate = null
                     },
-                ) { Text("Close") }
+                ) { Text(tr("Close", "Fermer", "إغلاق")) }
             },
         )
     }
@@ -4368,6 +4696,7 @@ fun MobileDataLimitDialog(
     onDone: (dontRemindNext: Boolean) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val appLang = LocalAppLanguage.current
     val enabled by vm.settings.dataLimitEnabled.collectAsState()
     val showConsumption by vm.settings.showConsumption.collectAsState()
     val savedVal by vm.settings.dataLimitValue.collectAsState()
@@ -4384,16 +4713,25 @@ fun MobileDataLimitDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isPopupNotice) onDone(false) },
-        title = { Text(if (isPopupNotice) "Using mobile data" else "Mobile data usage") },
+        title = {
+            Text(
+                if (isPopupNotice) tr("Using mobile data", "Utilisation des données mobiles", "استخدام بيانات الهاتف")
+                else tr("Mobile data usage", "Données mobiles", "استخدام بيانات الهاتف"),
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "Listening online consumes roughly the same data as downloading. You can set a data limit or enable Data Saver below to protect your plan.",
+                    tr(
+                        "Listening online consumes roughly the same data as downloading. You can set a data limit or enable Data Saver below to protect your plan.",
+                        "L'écoute en ligne consomme à peu près autant de données que le téléchargement. Vous pouvez définir une limite ou activer l'économiseur de données ci-dessous pour protéger votre forfait.",
+                        "الاستماع عبر الإنترنت يستهلك تقريباً نفس كمية البيانات مثل التنزيل. يمكنك تحديد سقف للبيانات أو تفعيل موفر البيانات أدناه لحماية باقتك.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Show data consumption", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(tr("Show data consumption", "Afficher la consommation", "إظهار استهلاك البيانات"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Switch(showConsumption, { vm.settings.setShowConsumption(it) })
                 }
                 Surface(
@@ -4414,11 +4752,11 @@ fun MobileDataLimitDialog(
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("Data Saver", style = MaterialTheme.typography.titleSmall)
+                            Text(tr("Data Saver", "Économiseur de données", "موفر البيانات"), style = MaterialTheme.typography.titleSmall)
                             Text(
-                                if (dsEnabled) "On · Tap to customize"
-                                else if (dsAutoMobile) "Auto on mobile · Tap to customize"
-                                else "Off · Tap to customize",
+                                if (dsEnabled) tr("On · Tap to customize", "Activé · Appuyez pour personnaliser", "مفعل · اضغط للتخصيص")
+                                else if (dsAutoMobile) tr("Auto on mobile · Tap to customize", "Auto sur mobile · Appuyez pour personnaliser", "تلقائي على الهاتف · اضغط للتخصيص")
+                                else tr("Off · Tap to customize", "Désactivé · Appuyez pour personnaliser", "متوقف · اضغط للتخصيص"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -4427,7 +4765,7 @@ fun MobileDataLimitDialog(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Enable data limiter", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(tr("Enable data limiter", "Activer le limiteur de données", "تفعيل محدد البيانات"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Switch(enabled, { vm.settings.setDataLimitEnabled(it) })
                 }
 
@@ -4441,7 +4779,7 @@ fun MobileDataLimitDialog(
                                 digits.toIntOrNull()?.takeIf { it > 0 }?.let { v -> vm.settings.setDataLimit(v, unit) }
                             },
                             singleLine = true,
-                            label = { Text("Limit") },
+                            label = { Text(tr("Limit", "Limite", "الحد الأقصى")) },
                             keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                         )
@@ -4459,7 +4797,7 @@ fun MobileDataLimitDialog(
                                             val v = numText.toIntOrNull()?.takeIf { it > 0 } ?: savedVal
                                             vm.settings.setDataLimit(v, u)
                                             if (u == kurei.plait.app.data.DataUnit.TB) {
-                                                toast(ctx, "Ayoo Chillllll")
+                                                toast(ctx, trLang(appLang, "Ayoo Chillllll", "Doucement quand même !", "هدّئ اللعب يا صاحبي!"))
                                             }
                                         },
                                     )
@@ -4475,16 +4813,16 @@ fun MobileDataLimitDialog(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("When reached", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text(tr("When reached", "Une fois atteinte", "عند بلوغ الحد"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             Box {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(action.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(localizedDataLimitAction(action), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                                     Icon(Icons.Default.ArrowDropDown, null, tint = MaterialTheme.colorScheme.primary)
                                 }
                                 DropdownMenu(actionMenu, { actionMenu = false }) {
                                     kurei.plait.app.data.DataLimitAction.entries.forEach { a ->
                                         DropdownMenuItem(
-                                            text = { Text(a.label) },
+                                            text = { Text(localizedDataLimitAction(a)) },
                                             trailingIcon = { if (action == a) Icon(Icons.Default.Check, null) },
                                             onClick = { vm.settings.setDataLimitAction(a); actionMenu = false },
                                         )
@@ -4497,21 +4835,21 @@ fun MobileDataLimitDialog(
                 if (showConsumption || enabled) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
-                            "Consumed: ${fmtData(usedBytes)}",
+                            tr("Consumed: ${fmtData(usedBytes)}", "Consommé : ${fmtData(usedBytes)}", "المستهلك: ${fmtData(usedBytes)}"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        TextButton({ vm.settings.resetDataUsed() }) { Text("Reset") }
+                        TextButton({ vm.settings.resetDataUsed() }) { Text(tr("Reset", "Réinitialiser", "إعادة تعيين")) }
                     }
                 }
             }
         },
         confirmButton = {
-            Button({ onDone(false) }) { Text("Done") }
+            Button({ onDone(false) }) { Text(tr("Done", "Terminé", "تم")) }
         },
         dismissButton = {
             if (isPopupNotice) {
-                TextButton({ onDone(true) }) { Text("Don't remind me") }
+                TextButton({ onDone(true) }) { Text(tr("Don't remind me", "Ne plus me rappeler", "لا تذكرني مرة أخرى")) }
             }
         },
     )

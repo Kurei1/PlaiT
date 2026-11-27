@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,13 +48,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -67,6 +71,7 @@ import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
+import kurei.plait.app.data.AppLanguage
 import kurei.plait.app.data.local.TrackEntity
 import kurei.plait.app.data.local.TrackKeyframeEntity
 import kurei.plait.app.data.remote.SourceIds
@@ -74,6 +79,7 @@ import kurei.plait.app.data.remote.ThumbCache
 import kurei.plait.app.domain.command.TracklistExporter
 import kurei.plait.app.player.AudioWaveMonitor
 import kurei.plait.app.player.KeyframeController
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -90,7 +96,7 @@ private fun formatSpeed(speed: Float): String = when {
     abs(speed - 1.25f) < 0.02f -> "1.25×"
     abs(speed - 1.5f) < 0.02f -> "1.5×"
     abs(speed - 2.0f) < 0.02f -> "2.0×"
-    else -> "${"%.2f".format(speed).trimEnd('0').trimEnd('.')}×"
+    else -> "${"%.2f".format(Locale.US, speed).trimEnd('0').trimEnd('.')}×"
 }
 
 /** Editable copy of a track's keyframes. Null positions = keyframe not set. */
@@ -263,142 +269,144 @@ private fun AuroraSeekBar(
         }
     }
 
-    Column(Modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp)
-                .pointerInput(dur) {
-                    detectTapGestures { offset ->
-                        val inset = 7.dp.toPx()
-                        val w = (size.width - inset * 2).coerceAtLeast(1f)
-                        val frac = ((offset.x - inset) / w).coerceIn(0f, 1f)
-                        val targetMs = (frac * dur).toLong()
-                        livePosMs.longValue = targetMs
-                        state.player.seekTo(targetMs)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(30.dp)
+                    .pointerInput(dur) {
+                        detectTapGestures { offset ->
+                            val inset = 7.dp.toPx()
+                            val w = (size.width - inset * 2).coerceAtLeast(1f)
+                            val frac = ((offset.x - inset) / w).coerceIn(0f, 1f)
+                            val targetMs = (frac * dur).toLong()
+                            livePosMs.longValue = targetMs
+                            state.player.seekTo(targetMs)
+                        }
                     }
-                }
-                .pointerInput(dur) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { offset ->
-                            val inset = 7.dp.toPx()
-                            val w = (size.width - inset * 2).coerceAtLeast(1f)
-                            dragging = ((offset.x - inset) / w).coerceIn(0f, 1f)
-                        },
-                        onHorizontalDrag = { change, _ ->
-                            change.consume()
-                            val inset = 7.dp.toPx()
-                            val w = (size.width - inset * 2).coerceAtLeast(1f)
-                            dragging = ((change.position.x - inset) / w).coerceIn(0f, 1f)
-                        },
-                        onDragEnd = {
-                            dragging?.let {
-                                val targetMs = (it * dur).toLong()
-                                livePosMs.longValue = targetMs
-                                state.player.seekTo(targetMs)
-                            }
-                            dragging = null
-                        },
-                        onDragCancel = { dragging = null },
-                    )
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val fraction = dragging ?: (livePosMs.longValue.toFloat() / dur).coerceIn(0f, 1f)
-                val inset = 7.dp.toPx()
-                val cy = size.height / 2f
-                val trackW = (size.width - inset * 2).coerceAtLeast(1f)
-                val trackH = 5.dp.toPx()
-                val corner = CornerRadius(trackH / 2f, trackH / 2f)
+                    .pointerInput(dur) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                val inset = 7.dp.toPx()
+                                val w = (size.width - inset * 2).coerceAtLeast(1f)
+                                dragging = ((offset.x - inset) / w).coerceIn(0f, 1f)
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val inset = 7.dp.toPx()
+                                val w = (size.width - inset * 2).coerceAtLeast(1f)
+                                dragging = ((change.position.x - inset) / w).coerceIn(0f, 1f)
+                            },
+                            onDragEnd = {
+                                dragging?.let {
+                                    val targetMs = (it * dur).toLong()
+                                    livePosMs.longValue = targetMs
+                                    state.player.seekTo(targetMs)
+                                }
+                                dragging = null
+                            },
+                            onDragCancel = { dragging = null },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val fraction = dragging ?: (livePosMs.longValue.toFloat() / dur).coerceIn(0f, 1f)
+                    val inset = 7.dp.toPx()
+                    val cy = size.height / 2f
+                    val trackW = (size.width - inset * 2).coerceAtLeast(1f)
+                    val trackH = 5.dp.toPx()
+                    val corner = CornerRadius(trackH / 2f, trackH / 2f)
 
-                // Inactive track
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.14f),
-                    topLeft = Offset(inset, cy - trackH / 2f),
-                    size = Size(trackW, trackH),
-                    cornerRadius = corner,
-                )
-
-                // Active gradient fill + soft glow
-                val fillW = (trackW * fraction).coerceAtLeast(0f)
-                if (fillW > 0f) {
+                    // Inactive track
                     drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(palette.c1.copy(alpha = 0.45f), palette.c2.copy(alpha = 0.55f)),
-                            startX = inset,
-                            endX = inset + fillW,
-                        ),
-                        topLeft = Offset(inset, cy - trackH * 1.1f),
-                        size = Size(fillW, trackH * 2.2f),
-                        cornerRadius = CornerRadius(trackH, trackH),
-                    )
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(palette.c1, palette.c2),
-                            startX = inset,
-                            endX = inset + fillW,
-                        ),
+                        color = Color.White.copy(alpha = 0.14f),
                         topLeft = Offset(inset, cy - trackH / 2f),
-                        size = Size(fillW, trackH),
+                        size = Size(trackW, trackH),
                         cornerRadius = corner,
                     )
-                }
 
-                // 4-pointed Gemini sparkle/star keyframe markers
-                fun drawSparkleStar(cx: Float, cyPos: Float, r: Float, fillColor: Color) {
-                    val p = Path().apply {
-                        moveTo(cx, cyPos - r)
-                        quadraticTo(cx, cyPos, cx + r, cyPos)
-                        quadraticTo(cx, cyPos, cx, cyPos + r)
-                        quadraticTo(cx, cyPos, cx - r, cyPos)
-                        quadraticTo(cx, cyPos, cx, cyPos - r)
-                        close()
+                    // Active gradient fill + soft glow
+                    val fillW = (trackW * fraction).coerceAtLeast(0f)
+                    if (fillW > 0f) {
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(palette.c1.copy(alpha = 0.45f), palette.c2.copy(alpha = 0.55f)),
+                                startX = inset,
+                                endX = inset + fillW,
+                            ),
+                            topLeft = Offset(inset, cy - trackH * 1.1f),
+                            size = Size(fillW, trackH * 2.2f),
+                            cornerRadius = CornerRadius(trackH, trackH),
+                        )
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(palette.c1, palette.c2),
+                                startX = inset,
+                                endX = inset + fillW,
+                            ),
+                            topLeft = Offset(inset, cy - trackH / 2f),
+                            size = Size(fillW, trackH),
+                            cornerRadius = corner,
+                        )
                     }
-                    drawPath(p, fillColor)
-                }
-                fun kfStar(ms: Long?, color: Color) {
-                    if (ms == null || state.durationMs <= 0L) return
-                    val x = inset + trackW * (ms.toFloat() / dur).coerceIn(0f, 1f)
-                    drawSparkleStar(x, cy, 8.5.dp.toPx(), Color.Black.copy(alpha = 0.70f))
-                    drawSparkleStar(x, cy, 6.8.dp.toPx(), color)
-                }
-                kfStar(startMs, StartColor)
-                kfStar(stopMs, StopColor)
 
-                // Glowing circular thumb
-                val thumbX = inset + fillW
-                val thumbR = if (dragging != null) 8.dp.toPx() else 7.dp.toPx()
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(palette.c2.copy(alpha = 0.75f), Color.Transparent),
-                        center = Offset(thumbX, cy),
+                    // 4-pointed Gemini sparkle/star keyframe markers
+                    fun drawSparkleStar(cx: Float, cyPos: Float, r: Float, fillColor: Color) {
+                        val p = Path().apply {
+                            moveTo(cx, cyPos - r)
+                            quadraticTo(cx, cyPos, cx + r, cyPos)
+                            quadraticTo(cx, cyPos, cx, cyPos + r)
+                            quadraticTo(cx, cyPos, cx - r, cyPos)
+                            quadraticTo(cx, cyPos, cx, cyPos - r)
+                            close()
+                        }
+                        drawPath(p, fillColor)
+                    }
+                    fun kfStar(ms: Long?, color: Color) {
+                        if (ms == null || state.durationMs <= 0L) return
+                        val x = inset + trackW * (ms.toFloat() / dur).coerceIn(0f, 1f)
+                        drawSparkleStar(x, cy, 8.5.dp.toPx(), Color.Black.copy(alpha = 0.70f))
+                        drawSparkleStar(x, cy, 6.8.dp.toPx(), color)
+                    }
+                    kfStar(startMs, StartColor)
+                    kfStar(stopMs, StopColor)
+
+                    // Glowing circular thumb
+                    val thumbX = inset + fillW
+                    val thumbR = if (dragging != null) 8.dp.toPx() else 7.dp.toPx()
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(palette.c2.copy(alpha = 0.75f), Color.Transparent),
+                            center = Offset(thumbX, cy),
+                            radius = thumbR * 2.4f,
+                        ),
                         radius = thumbR * 2.4f,
-                    ),
-                    radius = thumbR * 2.4f,
-                    center = Offset(thumbX, cy),
+                        center = Offset(thumbX, cy),
+                    )
+                    drawCircle(palette.c3, thumbR, Offset(thumbX, cy))
+                    drawCircle(
+                        color = Color.White,
+                        radius = thumbR,
+                        center = Offset(thumbX, cy),
+                        style = Stroke(width = 2.dp.toPx()),
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val shown = dragging?.let { (it * dur).toLong() } ?: state.positionMs
+                Text(
+                    TracklistExporter.formatDuration(shown / 1000),
+                    fontSize = 11.5.sp,
+                    color = Color(0xFF9C99B8),
                 )
-                drawCircle(palette.c3, thumbR, Offset(thumbX, cy))
-                drawCircle(
-                    color = Color.White,
-                    radius = thumbR,
-                    center = Offset(thumbX, cy),
-                    style = Stroke(width = 2.dp.toPx()),
+                Text(
+                    TracklistExporter.formatDuration(state.durationMs / 1000),
+                    fontSize = 11.5.sp,
+                    color = Color(0xFF9C99B8),
                 )
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val shown = dragging?.let { (it * dur).toLong() } ?: state.positionMs
-            Text(
-                TracklistExporter.formatDuration(shown / 1000),
-                fontSize = 11.5.sp,
-                color = Color(0xFF9C99B8),
-            )
-            Text(
-                TracklistExporter.formatDuration(state.durationMs / 1000),
-                fontSize = 11.5.sp,
-                color = Color(0xFF9C99B8),
-            )
         }
     }
 }
@@ -410,7 +418,7 @@ private fun SourceBadgeButton(videoId: String?, onClick: () -> Unit) {
     val isSc = !videoId.isNullOrBlank() && SourceIds.isSoundCloudId(videoId)
     val isLocal = !videoId.isNullOrBlank() && videoId.startsWith("local_")
     val label = when {
-        isLocal -> "Local"
+        isLocal -> tr("Local", "Local", "محلي")
         isSc -> "SoundCloud"
         else -> "YouTube"
     }
@@ -425,7 +433,7 @@ private fun SourceBadgeButton(videoId: String?, onClick: () -> Unit) {
         if (isLocal) {
             Icon(
                 Icons.Default.MusicNote,
-                contentDescription = "Local audio",
+                contentDescription = tr("Local audio", "Audio local", "صوت محلي"),
                 tint = Color(0xFFC4A6FF),
                 modifier = Modifier.size(21.dp),
             )
@@ -600,6 +608,7 @@ private fun HandwrittenWaveHint(
     ) {
         val floatY = if (isPlaying) -3.5f * sin(phase * 2.4f) else 0f
         val rot = if (isPlaying) -12f + 1.5f * sin(phase * 2.4f) else -12f
+        val isAr = LocalAppLanguage.current == AppLanguage.AR
         Column(
             modifier = Modifier.graphicsLayer {
                 translationY = floatY.dp.toPx()
@@ -608,12 +617,12 @@ private fun HandwrittenWaveHint(
             horizontalAlignment = Alignment.Start,
         ) {
             Text(
-                text = "This is a Button",
+                text = tr("This is a Button", "Ceci est un bouton", "هذا زر"),
                 color = Color.White.copy(alpha = 0.94f),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Cursive,
-                fontStyle = FontStyle.Italic,
+                fontFamily = if (isAr) FontFamily.Default else FontFamily.Cursive,
+                fontStyle = if (isAr) FontStyle.Normal else FontStyle.Italic,
             )
             Canvas(Modifier.padding(start = 10.dp).size(width = 48.dp, height = 42.dp)) {
                 val sx = size.width / 54f
@@ -841,7 +850,7 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                                         modifier = Modifier.size(13.dp),
                                     )
                                     Text(
-                                        text = if (isArtistFollowed) "Following" else "Follow",
+                                        text = if (isArtistFollowed) tr("Following", "Abonné", "متابَع") else tr("Follow", "Suivre", "متابعة"),
                                         color = if (isArtistFollowed) palette.c3 else Color.White,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
@@ -857,7 +866,7 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.PlaylistAdd,
-                                    contentDescription = "Add to playlist",
+                                    contentDescription = tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل"),
                                     tint = Color(0xFFF4F2FF),
                                 )
                             }
@@ -865,7 +874,7 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                                 IconButton(onClick = { menu = true }) {
                                     Icon(
                                         Icons.Default.MoreVert,
-                                        contentDescription = "More",
+                                        contentDescription = tr("More", "Plus", "المزيد"),
                                         tint = Color(0xFFF4F2FF),
                                     )
                                 }
@@ -874,7 +883,7 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                                     onDismissRequest = { menu = false },
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Ambient mode") },
+                                        text = { Text(tr("Ambient mode", "Mode ambiant", "الوضع المحيطي")) },
                                         leadingIcon = { Icon(Icons.Default.AutoAwesome, null) },
                                         trailingIcon = {
                                             Icon(
@@ -891,7 +900,7 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                                     )
                                     if (trackId != null) {
                                         DropdownMenuItem(
-                                            text = { Text("Keyframes") },
+                                            text = { Text(tr("Keyframes", "Repères", "النقاط الزمنية")) },
                                             leadingIcon = { Icon(Icons.Default.Flag, null) },
                                             onClick = {
                                                 menu = false
@@ -901,8 +910,8 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                                         )
                                     }
                                     DropdownMenuItem(
-                                        text = { Text("Shortcuts") },
-                                        leadingIcon = { Icon(Icons.Default.VolumeUp, null) },
+                                        text = { Text(tr("Shortcuts", "Raccourcis", "الاختصارات")) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.VolumeUp, null) },
                                         onClick = {
                                             menu = false
                                             onDismiss()
@@ -922,111 +931,113 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                     val isBlurred = !videoId.isNullOrBlank() && videoId in blurredIds
                     val s = LocalStrings.current
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        // Luminous circular halo behind the cover art
-                        Canvas(Modifier.size(226.dp)) {
-                            val r = size.minDimension / 2f
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        palette.c2.copy(alpha = 0.30f),
-                                        palette.c1.copy(alpha = 0.10f),
-                                        Color.Transparent,
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            // Luminous circular halo behind the cover art
+                            Canvas(Modifier.size(226.dp)) {
+                                val r = size.minDimension / 2f
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            palette.c2.copy(alpha = 0.30f),
+                                            palette.c1.copy(alpha = 0.10f),
+                                            Color.Transparent,
+                                        ),
+                                        radius = r * 1.15f,
                                     ),
                                     radius = r * 1.15f,
-                                ),
-                                radius = r * 1.15f,
-                            )
-                            drawCircle(
-                                color = palette.c2.copy(alpha = 0.30f),
-                                radius = r,
-                                style = Stroke(width = 1.dp.toPx()),
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            WaveTriangleButton(
-                                isNext = false,
-                                isPlaying = state.isPlaying,
-                                phase = animPhase,
-                                palette = palette,
-                                onClick = {
-                                    vm.settings.recordWaveButtonUse()
-                                    state.player.seekToPrevious()
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .size(194.dp)
-                                    .shadow(22.dp, RoundedCornerShape(26.dp), ambientColor = Color.Black, spotColor = Color.Black)
-                                    .clip(RoundedCornerShape(26.dp))
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
-                                    .clickable(enabled = !videoId.isNullOrBlank()) {
-                                        videoId?.let { vm.setBlur(it, !isBlurred) }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                ThumbImage(
-                                    model = md?.artworkUri,
-                                    blurred = isBlurred,
-                                    blurPercent = blurPct,
-                                    modifier = Modifier.matchParentSize(),
                                 )
-                                if (isBlurred) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.padding(14.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Default.VisibilityOff,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(40.dp),
-                                        )
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(
-                                            s.clickToShowThumb,
-                                            color = Color.White,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            textAlign = TextAlign.Center,
-                                        )
-                                    }
-                                }
+                                drawCircle(
+                                    color = palette.c2.copy(alpha = 0.30f),
+                                    radius = r,
+                                    style = Stroke(width = 1.dp.toPx()),
+                                )
                             }
 
-                            WaveTriangleButton(
-                                isNext = true,
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                WaveTriangleButton(
+                                    isNext = false,
+                                    isPlaying = state.isPlaying,
+                                    phase = animPhase,
+                                    palette = palette,
+                                    onClick = {
+                                        vm.settings.recordWaveButtonUse()
+                                        state.player.seekToPrevious()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(194.dp)
+                                        .shadow(22.dp, RoundedCornerShape(26.dp), ambientColor = Color.Black, spotColor = Color.Black)
+                                        .clip(RoundedCornerShape(26.dp))
+                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+                                        .clickable(enabled = !videoId.isNullOrBlank()) {
+                                            videoId?.let { vm.setBlur(it, !isBlurred) }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    ThumbImage(
+                                        model = md?.artworkUri,
+                                        blurred = isBlurred,
+                                        blurPercent = blurPct,
+                                        modifier = Modifier.matchParentSize(),
+                                    )
+                                    if (isBlurred) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.padding(14.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Default.VisibilityOff,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(40.dp),
+                                            )
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                s.clickToShowThumb,
+                                                color = Color.White,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                WaveTriangleButton(
+                                    isNext = true,
+                                    isPlaying = state.isPlaying,
+                                    phase = animPhase,
+                                    palette = palette,
+                                    onClick = {
+                                        vm.settings.recordWaveButtonUse()
+                                        state.player.seekToNext()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            // Handwritten "This is a Button" hint pointing to the left |◄ button
+                            HandwrittenWaveHint(
+                                visible = showWaveHint,
                                 isPlaying = state.isPlaying,
                                 phase = animPhase,
-                                palette = palette,
-                                onClick = {
-                                    vm.settings.recordWaveButtonUse()
-                                    state.player.seekToNext()
-                                },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .offset(x = (-2).dp, y = (-4).dp),
                             )
                         }
-
-                        // Handwritten "This is a Button" hint pointing to the left |◄ button
-                        HandwrittenWaveHint(
-                            visible = showWaveHint,
-                            isPlaying = state.isPlaying,
-                            phase = animPhase,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .offset(x = (-2).dp, y = (-4).dp),
-                        )
                     }
 
                     Spacer(Modifier.height(18.dp))
@@ -1060,7 +1071,11 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                         ) {
                             Icon(
                                 imageVector = if (isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                contentDescription = if (isFavourite) "Remove from Favourites" else "Add to Favourites",
+                                contentDescription = if (isFavourite) {
+                                    tr("Remove from Favourites", "Retirer des favoris", "إزالة من المفضلة")
+                                } else {
+                                    tr("Add to Favourites", "Ajouter aux favoris", "إضافة إلى المفضلة")
+                                },
                                 tint = if (isFavourite) palette.c3 else Color(0xFF9E9BB8),
                                 modifier = Modifier.size(21.dp),
                             )
@@ -1093,93 +1108,97 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                         }
 
                         // Speed button + 44dp-wide upward popover list
-                        Box(contentAlignment = Alignment.Center) {
-                            val density = LocalDensity.current
-                            if (speedMenuOpen) {
-                                Popup(
-                                    alignment = Alignment.BottomCenter,
-                                    offset = IntOffset(0, with(density) { (-52).dp.roundToPx() }),
-                                    onDismissRequest = { speedMenuOpen = false },
-                                    properties = PopupProperties(focusable = true),
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .width(44.dp)
-                                            .shadow(16.dp, RoundedCornerShape(14.dp))
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xF0100D1E))
-                                            .border(1.dp, palette.c2.copy(alpha = 0.36f), RoundedCornerShape(14.dp))
-                                            .padding(4.dp),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Box(contentAlignment = Alignment.Center) {
+                                val density = LocalDensity.current
+                                if (speedMenuOpen) {
+                                    Popup(
+                                        alignment = Alignment.BottomCenter,
+                                        offset = IntOffset(0, with(density) { (-52).dp.roundToPx() }),
+                                        onDismissRequest = { speedMenuOpen = false },
+                                        properties = PopupProperties(focusable = true),
                                     ) {
-                                        SpeedOptions.forEach { spd ->
-                                            val selected = abs(state.playbackSpeed - spd) < 0.02f
-                                            Box(
+                                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                            Column(
                                                 modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(9.dp))
-                                                    .background(if (selected) palette.c2.copy(alpha = 0.24f) else Color.Transparent)
-                                                    .then(
-                                                        if (selected) Modifier.border(
-                                                            1.dp,
-                                                            palette.c2.copy(alpha = 0.45f),
-                                                            RoundedCornerShape(9.dp),
-                                                        ) else Modifier
-                                                    )
-                                                    .clickable {
-                                                        state.player.setPlaybackSpeed(spd)
-                                                        state.playbackSpeed = spd
-                                                        speedMenuOpen = false
-                                                    }
-                                                    .padding(vertical = 7.dp),
-                                                contentAlignment = Alignment.Center,
+                                                    .width(44.dp)
+                                                    .shadow(16.dp, RoundedCornerShape(14.dp))
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .background(Color(0xF0100D1E))
+                                                    .border(1.dp, palette.c2.copy(alpha = 0.36f), RoundedCornerShape(14.dp))
+                                                    .padding(4.dp),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
                                             ) {
-                                                Text(
-                                                    text = formatSpeed(spd),
-                                                    color = if (selected) palette.c3 else Color(0xFFCBC7E2),
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    maxLines = 1,
-                                                )
+                                                SpeedOptions.forEach { spd ->
+                                                    val selected = abs(state.playbackSpeed - spd) < 0.02f
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clip(RoundedCornerShape(9.dp))
+                                                            .background(if (selected) palette.c2.copy(alpha = 0.24f) else Color.Transparent)
+                                                            .then(
+                                                                if (selected) Modifier.border(
+                                                                    1.dp,
+                                                                    palette.c2.copy(alpha = 0.45f),
+                                                                    RoundedCornerShape(9.dp),
+                                                                ) else Modifier
+                                                            )
+                                                            .clickable {
+                                                                state.player.setPlaybackSpeed(spd)
+                                                                state.playbackSpeed = spd
+                                                                speedMenuOpen = false
+                                                            }
+                                                            .padding(vertical = 7.dp),
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Text(
+                                                            text = formatSpeed(spd),
+                                                            color = if (selected) palette.c3 else Color(0xFFCBC7E2),
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            maxLines = 1,
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (isCustomSpeed) palette.c2.copy(alpha = 0.16f)
-                                        else Color.White.copy(alpha = 0.05f)
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (isCustomSpeed) palette.c2.copy(alpha = 0.48f)
-                                        else Color.White.copy(alpha = 0.12f),
-                                        RoundedCornerShape(14.dp),
-                                    )
-                                    .clickable { speedMenuOpen = !speedMenuOpen },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (isCustomSpeed) {
-                                    Text(
-                                        text = formatSpeed(state.playbackSpeed),
-                                        color = palette.c3,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Speed,
-                                        contentDescription = "Playback speed",
-                                        tint = Color(0xFF9E9BB8),
-                                        modifier = Modifier.size(21.dp),
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (isCustomSpeed) palette.c2.copy(alpha = 0.16f)
+                                            else Color.White.copy(alpha = 0.05f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isCustomSpeed) palette.c2.copy(alpha = 0.48f)
+                                            else Color.White.copy(alpha = 0.12f),
+                                            RoundedCornerShape(14.dp),
+                                        )
+                                        .clickable { speedMenuOpen = !speedMenuOpen },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (isCustomSpeed) {
+                                        Text(
+                                            text = formatSpeed(state.playbackSpeed),
+                                            color = palette.c3,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Speed,
+                                            contentDescription = tr("Playback speed", "Vitesse de lecture", "سرعة التشغيل"),
+                                            tint = Color(0xFF9E9BB8),
+                                            modifier = Modifier.size(21.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1256,13 +1275,17 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                         ) {
                             Icon(
                                 imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = "Play/Pause",
+                                contentDescription = tr("Play/Pause", "Lecture/Pause", "تشغيل/إيقاف مؤقت"),
                                 tint = Color.White,
                                 modifier = Modifier.size(24.dp),
                             )
                         }
                         Text(
-                            "Scrub to a spot, then add a keyframe there.",
+                            tr(
+                                "Scrub to a spot, then add a keyframe there.",
+                                "Faites glisser jusqu'à un passage, puis ajoutez-y un repère.",
+                                "اسحب إلى الموضع المطلوب، ثم أضف نقطة زمنية هناك.",
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.68f),
                         )
@@ -1291,7 +1314,7 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
         val containing by vm.observePlaylistsContaining(activeItem.mediaId).collectAsState(emptyList())
         AlertDialog(
             onDismissRequest = { showAddToPlaylist = false },
-            title = { Text("Add to playlist") },
+            title = { Text(tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل")) },
             text = {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     allPlaylists.forEach { ps ->
@@ -1304,7 +1327,7 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(ps.playlist.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (isAdded) {
-                                    Icon(Icons.Default.CheckCircle, "Added", tint = Color(0xFF4ADE80), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.CheckCircle, tr("Added", "Ajouté", "تمت الإضافة"), tint = Color(0xFF4ADE80), modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 Text("${ps.trackCount}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1313,140 +1336,148 @@ fun FullPlayerSheet(state: PlayerUiState, vm: MainViewModel, onDismiss: () -> Un
                     }
                 }
             },
-            confirmButton = { TextButton({ showAddToPlaylist = false }) { Text("Done") } },
+            confirmButton = { TextButton({ showAddToPlaylist = false }) { Text(tr("Done", "Terminé", "تم")) } },
         )
     }
 }
 
 @Composable
 private fun AuroraControls(state: PlayerUiState, palette: AuroraPalette) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Cardless Shuffle
-        IconButton(
-            onClick = { state.player.shuffleModeEnabled = !state.shuffle },
-            modifier = Modifier.size(44.dp),
-        ) {
-            Icon(
-                Icons.Default.Shuffle,
-                contentDescription = "Shuffle",
-                tint = if (state.shuffle) palette.c2 else Color.White.copy(alpha = 0.86f),
-                modifier = Modifier.size(22.dp),
-            )
-        }
+    val descShuffle = tr("Shuffle", "Aléatoire", "خلط")
+    val descBack5 = tr("Back 5 seconds", "Reculer de 5 secondes", "رجوع 5 ثوانٍ")
+    val descPlayPause = tr("Play/Pause", "Lecture/Pause", "تشغيل/إيقاف مؤقت")
+    val descFwd5 = tr("Forward 5 seconds", "Avancer de 5 secondes", "تقديم 5 ثوانٍ")
+    val descRepeat = tr("Repeat", "Répéter", "تكرار")
 
-        // Back 5s bow arrow
-        IconButton(
-            onClick = {
-                val target = (state.player.currentPosition - 5000L).coerceAtLeast(0L)
-                state.player.seekTo(target)
-            },
-            modifier = Modifier.size(46.dp),
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Default.Replay5,
-                contentDescription = "Back 5 seconds",
-                tint = Color.White,
-                modifier = Modifier.size(30.dp),
-            )
-        }
-
-        // Dark Glossy Luminous Play / Pause Orb
-        Box(
-            modifier = Modifier
-                .size(66.dp)
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                palette.c2.copy(alpha = 0.55f),
-                                palette.c1.copy(alpha = 0.25f),
-                                Color.Transparent,
-                            ),
-                            radius = size.minDimension * 0.92f,
-                        ),
-                        radius = size.minDimension * 0.92f,
-                    )
-                }
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFF28252E), Color(0xFF0E0C12)),
-                    )
-                )
-                .border(
-                    1.2.dp,
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.45f),
-                            palette.c2.copy(alpha = 0.22f),
-                            Color.White.copy(alpha = 0.08f),
-                        ),
-                    ),
-                    CircleShape,
-                )
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) {
-                    if (state.player.isPlaying) state.player.pause() else state.player.play()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (state.loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(26.dp),
-                    strokeWidth = 2.8.dp,
-                    color = Color.White,
-                )
-            } else {
+            // Cardless Shuffle
+            IconButton(
+                onClick = { state.player.shuffleModeEnabled = !state.shuffle },
+                modifier = Modifier.size(44.dp),
+            ) {
                 Icon(
-                    imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = "Play/Pause",
+                    Icons.Default.Shuffle,
+                    contentDescription = descShuffle,
+                    tint = if (state.shuffle) palette.c2 else Color.White.copy(alpha = 0.86f),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            // Back 5s bow arrow
+            IconButton(
+                onClick = {
+                    val target = (state.player.currentPosition - 5000L).coerceAtLeast(0L)
+                    state.player.seekTo(target)
+                },
+                modifier = Modifier.size(46.dp),
+            ) {
+                Icon(
+                    Icons.Default.Replay5,
+                    contentDescription = descBack5,
                     tint = Color.White,
                     modifier = Modifier.size(30.dp),
                 )
             }
-        }
 
-        // Forward 5s bow arrow
-        IconButton(
-            onClick = {
-                val dur = state.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
-                val target = (state.player.currentPosition + 5000L).coerceAtMost(dur)
-                state.player.seekTo(target)
-            },
-            modifier = Modifier.size(46.dp),
-        ) {
-            Icon(
-                Icons.Default.Forward5,
-                contentDescription = "Forward 5 seconds",
-                tint = Color.White,
-                modifier = Modifier.size(30.dp),
-            )
-        }
-
-        // Cardless Repeat
-        val repeatOn = state.repeat != Player.REPEAT_MODE_OFF
-        IconButton(
-            onClick = {
-                state.player.repeatMode = when (state.repeat) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
+            // Dark Glossy Luminous Play / Pause Orb
+            Box(
+                modifier = Modifier
+                    .size(66.dp)
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.c2.copy(alpha = 0.55f),
+                                    palette.c1.copy(alpha = 0.25f),
+                                    Color.Transparent,
+                                ),
+                                radius = size.minDimension * 0.92f,
+                            ),
+                            radius = size.minDimension * 0.92f,
+                        )
+                    }
+                    .clip(CircleShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0xFF28252E), Color(0xFF0E0C12)),
+                        )
+                    )
+                    .border(
+                        1.2.dp,
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.45f),
+                                palette.c2.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.08f),
+                            ),
+                        ),
+                        CircleShape,
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (state.player.isPlaying) state.player.pause() else state.player.play()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (state.loading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        strokeWidth = 2.8.dp,
+                        color = Color.White,
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = descPlayPause,
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp),
+                    )
                 }
-            },
-            modifier = Modifier.size(44.dp),
-        ) {
-            Icon(
-                if (state.repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                contentDescription = "Repeat",
-                tint = if (repeatOn) palette.c2 else Color.White.copy(alpha = 0.86f),
-                modifier = Modifier.size(22.dp),
-            )
+            }
+
+            // Forward 5s bow arrow
+            IconButton(
+                onClick = {
+                    val dur = state.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+                    val target = (state.player.currentPosition + 5000L).coerceAtMost(dur)
+                    state.player.seekTo(target)
+                },
+                modifier = Modifier.size(46.dp),
+            ) {
+                Icon(
+                    Icons.Default.Forward5,
+                    contentDescription = descFwd5,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+
+            // Cardless Repeat
+            val repeatOn = state.repeat != Player.REPEAT_MODE_OFF
+            IconButton(
+                onClick = {
+                    state.player.repeatMode = when (state.repeat) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                },
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(
+                    if (state.repeat == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                    contentDescription = descRepeat,
+                    tint = if (repeatOn) palette.c2 else Color.White.copy(alpha = 0.86f),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 }
@@ -1466,25 +1497,33 @@ private fun KeyframeEditor(
     val orderError = draft.startMs != null && draft.stopMs != null && draft.stopMs <= draft.startMs
     val rangeError = durationMs > 0 && ((draft.startMs ?: 0) > durationMs || (draft.stopMs ?: 0) > durationMs)
 
-    SectionCard("Start keyframe", StartColor) {
+    SectionCard(tr("Start keyframe", "Repère de début", "نقطة البداية"), StartColor) {
         val has = draft.startMs != null
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KfButton(
-                text = if (has) "Delete start keyframe" else "Add start keyframe",
+                text = if (has) {
+                    tr("Delete start keyframe", "Supprimer le repère de début", "حذف نقطة البداية")
+                } else {
+                    tr("Add start keyframe", "Ajouter un repère de début", "إضافة نقطة بداية")
+                },
                 destructive = has,
                 palette = palette,
                 modifier = Modifier.weight(1f),
             ) { onDraft(draft.copy(startMs = if (has) null else positionMs())) }
             if (has) TimeField(draft.startMs!!, { onDraft(draft.copy(startMs = it)) }, Modifier.width(112.dp))
         }
-        SwitchRow("Rising sound", draft.startFade, has, palette) { onDraft(draft.copy(startFade = it)) }
+        SwitchRow(tr("Rising sound", "Fondu d'entrée", "تدرّج رفع الصوت"), draft.startFade, has, palette) { onDraft(draft.copy(startFade = it)) }
         if (draft.startFade) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecField("Duration (s)", draft.startFadeMs, has, { onDraft(draft.copy(startFadeMs = it)) }, Modifier.weight(1f))
-                DbField("Start level (dB)", draft.startDb, has, { onDraft(draft.copy(startDb = it)) }, Modifier.weight(1f))
+                SecField(tr("Duration (s)", "Durée (s)", "المدة (ث)"), draft.startFadeMs, has, { onDraft(draft.copy(startFadeMs = it)) }, Modifier.weight(1f))
+                DbField(tr("Start level (dB)", "Niveau initial (dB)", "مستوى البداية (\u2066dB\u2069)"), draft.startDb, has, { onDraft(draft.copy(startDb = it)) }, Modifier.weight(1f))
             }
             Text(
-                "0 dB = full volume; negative = quieter. Default −60 dB (almost silent).",
+                tr(
+                    "0 dB = full volume; negative = quieter. Default −60 dB (almost silent).",
+                    "0 dB = volume max ; négatif = plus bas. Par défaut −60 dB (presque silencieux).",
+                    "\u20660 dB\u2069 = أعلى صوت؛ القيم السالبة أخفض. الافتراضي \u2066−60 dB\u2069 (شبه صامت).",
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.56f),
             )
@@ -1492,22 +1531,30 @@ private fun KeyframeEditor(
     }
     Spacer(Modifier.height(12.dp))
 
-    SectionCard("Stop keyframe", StopColor) {
+    SectionCard(tr("Stop keyframe", "Repère de fin", "نقطة النهاية"), StopColor) {
         val has = draft.stopMs != null
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             KfButton(
-                text = if (has) "Delete stop keyframe" else "Add stop keyframe",
+                text = if (has) {
+                    tr("Delete stop keyframe", "Supprimer le repère de fin", "حذف نقطة النهاية")
+                } else {
+                    tr("Add stop keyframe", "Ajouter un repère de fin", "إضافة نقطة نهاية")
+                },
                 destructive = has,
                 palette = palette,
                 modifier = Modifier.weight(1f),
             ) { onDraft(draft.copy(stopMs = if (has) null else positionMs())) }
             if (has) TimeField(draft.stopMs!!, { onDraft(draft.copy(stopMs = it)) }, Modifier.width(112.dp))
         }
-        SwitchRow("Fade out", draft.stopFade, has, palette) { onDraft(draft.copy(stopFade = it)) }
+        SwitchRow(tr("Fade out", "Fondu de sortie", "تلاشي الصوت"), draft.stopFade, has, palette) { onDraft(draft.copy(stopFade = it)) }
         if (draft.stopFade) {
-            SecField("Duration (s)", draft.stopFadeMs, has, { onDraft(draft.copy(stopFadeMs = it)) }, Modifier.fillMaxWidth())
+            SecField(tr("Duration (s)", "Durée (s)", "المدة (ث)"), draft.stopFadeMs, has, { onDraft(draft.copy(stopFadeMs = it)) }, Modifier.fillMaxWidth())
             Text(
-                "The fade finishes exactly at the stop keyframe, then the next track starts.",
+                tr(
+                    "The fade finishes exactly at the stop keyframe, then the next track starts.",
+                    "Le fondu se termine exactement au repère de fin, puis la piste suivante démarre.",
+                    "ينتهي التلاشي تماماً عند نقطة النهاية، ثم يبدأ المقطع التالي.",
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.56f),
             )
@@ -1517,7 +1564,19 @@ private fun KeyframeEditor(
     if (orderError || rangeError) {
         Spacer(Modifier.height(8.dp))
         Text(
-            if (orderError) "The stop keyframe must be after the start keyframe." else "A keyframe is beyond the end of the track.",
+            if (orderError) {
+                tr(
+                    "The stop keyframe must be after the start keyframe.",
+                    "Le repère de fin doit être après le repère de début.",
+                    "يجب أن تكون نقطة النهاية بعد نقطة البداية.",
+                )
+            } else {
+                tr(
+                    "A keyframe is beyond the end of the track.",
+                    "Un repère dépasse la fin de la piste.",
+                    "إحدى النقاط الزمنية تتجاوز نهاية المقطع.",
+                )
+            },
             color = Color(0xFFFF7A90),
             style = MaterialTheme.typography.bodySmall,
         )
@@ -1537,7 +1596,7 @@ private fun KeyframeEditor(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "Cancel",
+                tr("Cancel", "Annuler", "إلغاء"),
                 color = Color.White.copy(alpha = 0.9f),
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
@@ -1562,7 +1621,7 @@ private fun KeyframeEditor(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "Done",
+                tr("Done", "Terminé", "تم"),
                 color = if (canSave) Color.White else Color.White.copy(alpha = 0.4f),
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
@@ -1707,7 +1766,7 @@ private fun parseTime(s: String): Long? {
 
 private fun fmtSec(ms: Long): String {
     val v = ms / 1000.0
-    return if (ms % 1000 == 0L) (ms / 1000).toString() else "%.1f".format(v)
+    return if (ms % 1000 == 0L) (ms / 1000).toString() else "%.1f".format(Locale.US, v)
 }
 
 @Composable
@@ -1716,7 +1775,10 @@ private fun TimeField(ms: Long, onChange: (Long) -> Unit, modifier: Modifier) {
     LaunchedEffect(ms) { if (parseTime(text) != ms && parseTime(text)?.div(100) != ms / 100) text = fmtTime(ms) }
     OutlinedTextField(
         text, { text = it; parseTime(it)?.let(onChange) },
-        modifier = modifier, singleLine = true, label = { Text("Time") },
+        modifier = modifier,
+        singleLine = true,
+        label = { Text(tr("Time", "Temps", "الوقت")) },
+        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
         isError = parseTime(text) == null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
     )
@@ -1728,7 +1790,11 @@ private fun SecField(label: String, ms: Long, enabled: Boolean, onChange: (Long)
     OutlinedTextField(
         text,
         { text = it; it.replace(',', '.').toDoubleOrNull()?.takeIf { v -> v >= 0 }?.let { v -> onChange((v * 1000).toLong()) } },
-        modifier = modifier, singleLine = true, label = { Text(label) }, enabled = enabled,
+        modifier = modifier,
+        singleLine = true,
+        label = { Text(label) },
+        enabled = enabled,
+        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
         isError = text.replace(',', '.').toDoubleOrNull()?.let { it < 0 } ?: true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
@@ -1747,7 +1813,11 @@ private fun DbField(label: String, db: Int, enabled: Boolean, onChange: (Int) ->
                 else -> { text = it; onChange(v) }
             }
         },
-        modifier = modifier, singleLine = true, label = { Text(label) }, enabled = enabled,
+        modifier = modifier,
+        singleLine = true,
+        label = { Text(label) },
+        enabled = enabled,
+        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
     )
 }

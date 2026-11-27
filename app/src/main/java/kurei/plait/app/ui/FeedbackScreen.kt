@@ -155,7 +155,11 @@ fun FeedbackScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { selectedIds = null }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Cancel", tint = colors.onBackground)
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = when (lang) { "ar" -> "إلغاء"; "fr" -> "Annuler"; else -> "Cancel" },
+                                    tint = colors.onBackground
+                                )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
@@ -180,7 +184,11 @@ fun FeedbackScreen(
                                 },
                                 modifier = Modifier.size(38.dp)
                             ) {
-                                Icon(Icons.Default.SelectAll, contentDescription = "Select all", tint = colors.onBackground)
+                                Icon(
+                                    Icons.Default.SelectAll,
+                                    contentDescription = when (lang) { "ar" -> "تحديد الكل"; "fr" -> "Tout sélectionner"; else -> "Select all" },
+                                    tint = colors.onBackground
+                                )
                             }
                             IconButton(
                                 onClick = { if (activeSelection.isNotEmpty()) showDeleteConfirm = true },
@@ -190,7 +198,12 @@ fun FeedbackScreen(
                                     .clip(CircleShape)
                                     .background(RedError.copy(alpha = 0.14f))
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete selected", tint = RedError, modifier = Modifier.size(20.dp))
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = when (lang) { "ar" -> "حذف المحدد"; "fr" -> "Supprimer la sélection"; else -> "Delete selected" },
+                                    tint = RedError,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
@@ -202,7 +215,11 @@ fun FeedbackScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.onBackground)
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = when (lang) { "ar" -> "رجوع"; "fr" -> "Retour"; else -> "Back" },
+                                    tint = colors.onBackground
+                                )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(titleFeedback, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = colors.onBackground)
@@ -384,8 +401,13 @@ private fun TicketSummaryCard(
         TicketStatus.REPLIED -> EmeraldSubtle
         TicketStatus.CLOSED -> colors.surfaceVariant
     }
-    val dateStr = remember(ticket.updatedAt) {
-        SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(ticket.updatedAt))
+    val dateStr = remember(ticket.updatedAt, lang) {
+        val loc = when (lang) {
+            "ar" -> Locale("ar")
+            "fr" -> Locale.FRENCH
+            else -> Locale.ENGLISH
+        }
+        SimpleDateFormat("dd MMM, HH:mm", loc).format(Date(ticket.updatedAt))
     }
 
     Column(
@@ -563,7 +585,11 @@ private fun NewTicketView(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.onBackground)
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = when (lang) { "ar" -> "رجوع"; "fr" -> "Retour"; else -> "Back" },
+                    tint = colors.onBackground
+                )
             }
             Spacer(modifier = Modifier.width(6.dp))
             Text(
@@ -757,7 +783,12 @@ private fun NewTicketView(
                     },
                     modifier = Modifier.size(24.dp)
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Remove", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = when (lang) { "ar" -> "إزالة"; "fr" -> "Retirer"; else -> "Remove" },
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
@@ -797,7 +828,12 @@ private fun NewTicketView(
                     isSubmitting = false
                     res.onSuccess { onCreated(it) }
                         .onFailure { err ->
-                            Toast.makeText(context, err.message ?: "Failed to send", Toast.LENGTH_LONG).show()
+                            val fallbackErr = when (lang) {
+                                "ar" -> "فشل الإرسال"
+                                "fr" -> "Échec de l'envoi"
+                                else -> "Failed to send"
+                            }
+                            Toast.makeText(context, err.message ?: fallbackErr, Toast.LENGTH_LONG).show()
                         }
                 }
             },
@@ -859,7 +895,15 @@ private fun TicketChatView(
         if (uri == null) return@rememberLauncherForActivityResult
         val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.US)
         if (!mime.startsWith("image/") && !mime.startsWith("video/")) {
-            Toast.makeText(context, "Only images and videos are allowed", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                context,
+                when (lang) {
+                    "ar" -> "يُسمح بالصور والفيديوهات فقط"
+                    "fr" -> "Images et vidéos uniquement"
+                    else -> "Only images and videos are allowed"
+                },
+                Toast.LENGTH_LONG
+            ).show()
             return@rememberLauncherForActivityResult
         }
         var name = "media"
@@ -873,7 +917,15 @@ private fun TicketChatView(
             }
         }
         if (size > FeedbackServerChecker.MAX_ATTACHMENT_BYTES) {
-            Toast.makeText(context, "Max file size is 5 MB", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                context,
+                when (lang) {
+                    "ar" -> "الحد الأقصى للملف هو 5 ميغابايت"
+                    "fr" -> "Taille max : 5 Mo"
+                    else -> "Max file size is 5 MB"
+                },
+                Toast.LENGTH_LONG
+            ).show()
             return@rememberLauncherForActivityResult
         }
         attachmentUri = uri
@@ -895,7 +947,11 @@ private fun TicketChatView(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.onBackground)
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = when (lang) { "ar" -> "رجوع"; "fr" -> "Retour"; else -> "Back" },
+                        tint = colors.onBackground
+                    )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Column {
@@ -933,7 +989,12 @@ private fun TicketChatView(
                         .clip(CircleShape)
                         .background(RedError.copy(alpha = 0.14f))
                 ) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete Ticket", tint = RedError, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = when (lang) { "ar" -> "حذف التذكرة"; "fr" -> "Supprimer le ticket"; else -> "Delete Ticket" },
+                        tint = RedError,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -992,7 +1053,12 @@ private fun TicketChatView(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (!isUser) {
-                            Text("PlaiT Support", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = EmeraldLight)
+                            Text(
+                                when (lang) { "ar" -> "دعم PlaiT"; "fr" -> "Support PlaiT"; else -> "PlaiT Support" },
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = EmeraldLight
+                            )
                         }
                         Text(
                             msg.body,
@@ -1000,19 +1066,21 @@ private fun TicketChatView(
                             color = if (isUser) colors.onPrimary else colors.onSurface
                         )
                         if (!msg.attachmentUrl.isNullOrBlank()) {
+                            val defaultMediaTitle = when (lang) { "ar" -> "وسائط"; "fr" -> "Média"; else -> "Media" }
+                            val defaultAttLabel = when (lang) { "ar" -> "مرفق"; "fr" -> "Pièce jointe"; else -> "Attachment" }
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color.Black.copy(alpha = 0.22f))
                                     .clickable {
-                                        viewingMedia = msg.attachmentUrl to (msg.attachmentName ?: "Media")
+                                        viewingMedia = msg.attachmentUrl to (msg.attachmentName ?: defaultMediaTitle)
                                     }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Default.AttachFile, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
-                                Text(msg.attachmentName ?: "Attachment", fontSize = 11.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(msg.attachmentName ?: defaultAttLabel, fontSize = 11.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Text(
@@ -1062,7 +1130,7 @@ private fun TicketChatView(
                         Text(attachmentLabel, fontSize = 11.sp, color = colors.primary)
                         Icon(
                             Icons.Default.Close,
-                            contentDescription = "Clear",
+                            contentDescription = when (lang) { "ar" -> "مسح"; "fr" -> "Effacer"; else -> "Clear" },
                             tint = colors.primary,
                             modifier = Modifier.size(14.dp).clickable {
                                 attachmentUri = null
@@ -1085,7 +1153,12 @@ private fun TicketChatView(
                             .background(colors.surfaceContainer)
                             .border(BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)), CircleShape)
                     ) {
-                        Icon(Icons.Default.AttachFile, contentDescription = "Attach", tint = colors.primary, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Default.AttachFile,
+                            contentDescription = when (lang) { "ar" -> "إرفاق"; "fr" -> "Joindre"; else -> "Attach" },
+                            tint = colors.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
 
                     OutlinedTextField(
@@ -1120,7 +1193,8 @@ private fun TicketChatView(
                                     currentTicket = updated
                                     onTicketUpdated(updated)
                                 }.onFailure { err ->
-                                    Toast.makeText(context, err.message ?: "Failed", Toast.LENGTH_SHORT).show()
+                                    val fallbackErr = when (lang) { "ar" -> "فشل الإرسال"; "fr" -> "Échec"; else -> "Failed" }
+                                    Toast.makeText(context, err.message ?: fallbackErr, Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },
@@ -1132,7 +1206,12 @@ private fun TicketChatView(
                         if (isSending) {
                             CircularProgressIndicator(color = colors.onPrimary, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                         } else {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = colors.onPrimary, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = when (lang) { "ar" -> "إرسال"; "fr" -> "Envoyer"; else -> "Send" },
+                                tint = colors.onPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -1144,6 +1223,7 @@ private fun TicketChatView(
         MediaViewerDialog(
             url = mediaUrl,
             name = mediaName,
+            lang = lang,
             onDismiss = { viewingMedia = null }
         )
     }
@@ -1153,6 +1233,7 @@ private fun TicketChatView(
 private fun MediaViewerDialog(
     url: String,
     name: String,
+    lang: String,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1200,7 +1281,11 @@ private fun MediaViewerDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close", tint = Color.White)
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = when (lang) { "ar" -> "إغلاق"; "fr" -> "Fermer"; else -> "Close" },
+                                tint = Color.White
+                            )
                         }
                         Text(
                             text = name,
@@ -1216,7 +1301,11 @@ private fun MediaViewerDialog(
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         } catch (_: Exception) {}
                     }) {
-                        Icon(Icons.Default.OpenInBrowser, contentDescription = "Open Externally", tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            Icons.Default.OpenInBrowser,
+                            contentDescription = when (lang) { "ar" -> "فتح خارجياً"; "fr" -> "Ouvrir en externe"; else -> "Open Externally" },
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
 
@@ -1251,13 +1340,21 @@ private fun MediaViewerDialog(
                         )
                     } else if (loadError) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Could not load preview in-app", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                            Text(
+                                when (lang) {
+                                    "ar" -> "تعذّر تحميل المعاينة داخل التطبيق"
+                                    "fr" -> "Impossible de charger l'aperçu dans l'application"
+                                    else -> "Could not load preview in-app"
+                                },
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp
+                            )
                             Button(onClick = {
                                 try {
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                 } catch (_: Exception) {}
                             }) {
-                                Text("Open Externally")
+                                Text(when (lang) { "ar" -> "فتح خارجياً"; "fr" -> "Ouvrir en externe"; else -> "Open Externally" })
                             }
                         }
                     }

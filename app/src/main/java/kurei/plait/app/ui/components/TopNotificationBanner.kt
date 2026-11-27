@@ -46,6 +46,7 @@ import coil3.request.allowHardware
 import coil3.request.transformations
 import kotlinx.coroutines.launch
 import kurei.plait.app.data.remote.RemoteNotificationItem
+import kurei.plait.app.ui.tr
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -269,12 +270,29 @@ fun TopNotificationBanner(
                         "feedback_reply", "playlist_update", "creator_upload", "update"
                     )
                     if (notification.actionUrl.isNotBlank() && !isInAppRoute) {
-                        val buttonText = notification.actionLabel.ifBlank {
-                            when {
-                                notification.actionType.equals("update", ignoreCase = true) -> "Download Update"
-                                notification.actionType.equals("sup", ignoreCase = true) || notification.actionType.equals("support", ignoreCase = true) -> "Support"
-                                else -> "View Details"
-                            }
+                        val buttonText = when {
+                            notification.actionType.equals("update", ignoreCase = true) ->
+                                localizedNotifActionLabel(
+                                    raw = notification.actionLabel,
+                                    defaultEn = "Download Update",
+                                    defaultFr = "Télécharger la mise à jour",
+                                    defaultAr = "تحميل التحديث",
+                                )
+                            notification.actionType.equals("sup", ignoreCase = true) ||
+                                notification.actionType.equals("support", ignoreCase = true) ->
+                                localizedNotifActionLabel(
+                                    raw = notification.actionLabel,
+                                    defaultEn = "Support",
+                                    defaultFr = "Soutenir",
+                                    defaultAr = "دعم",
+                                )
+                            else ->
+                                localizedNotifActionLabel(
+                                    raw = notification.actionLabel,
+                                    defaultEn = "View Details",
+                                    defaultFr = "Voir les détails",
+                                    defaultAr = "عرض التفاصيل",
+                                )
                         }
                         Spacer(modifier = Modifier.height(5.dp))
                         Row(
@@ -331,7 +349,7 @@ fun TopNotificationBanner(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "Dismiss",
+                        contentDescription = tr("Dismiss", "Ignorer", "إغلاق"),
                         tint = Color.White.copy(alpha = 0.72f),
                         modifier = Modifier.size(14.dp),
                     )

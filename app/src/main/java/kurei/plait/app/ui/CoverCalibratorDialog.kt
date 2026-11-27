@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -133,6 +134,7 @@ fun CoverCalibratorDialog(
     onApplied: (calibratedFileUri: String) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val appLang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
 
     var bitmap by remember(sourceUri) { mutableStateOf<Bitmap?>(null) }
@@ -186,7 +188,11 @@ fun CoverCalibratorDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Crop, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                        Text("Calibrate cover", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            tr("Calibrate cover", "Ajuster la couverture", "ضبط الغلاف"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                     IconButton(
                         onClick = {
@@ -197,12 +203,20 @@ fun CoverCalibratorDialog(
                         enabled = bitmap != null && !saving,
                         modifier = Modifier.size(34.dp),
                     ) {
-                        Icon(Icons.Default.RestartAlt, "Reset position", modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Default.RestartAlt,
+                            tr("Reset position", "Réinitialiser la position", "إعادة ضبط الموضع"),
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
 
                 Text(
-                    "Drag to position and adjust scale. The frame always stays inside the image.",
+                    tr(
+                        "Drag to position and adjust scale. The frame always stays inside the image.",
+                        "Faites glisser pour positionner et ajustez le zoom. Le cadre reste toujours dans l'image.",
+                        "اسحب لتحديد الموضع واضبط التكبير. يبقى الإطار دائماً داخل حدود الصورة.",
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -232,7 +246,10 @@ fun CoverCalibratorDialog(
                     if (loading) {
                         CircularProgressIndicator()
                     } else if (bmp == null) {
-                        Text("Couldn't load image", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            tr("Couldn't load image", "Impossible de charger l'image", "تعذّر تحميل الصورة"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } else if (cropSizePx > 0f) {
                         val minScale = max(cropSizePx / bmp.width.toFloat(), cropSizePx / bmp.height.toFloat())
                         val activeScale = minScale * zoomFactor
@@ -245,7 +262,7 @@ fun CoverCalibratorDialog(
 
                         Image(
                             bitmap = imgBmp,
-                            contentDescription = "Cover image",
+                            contentDescription = tr("Cover image", "Image de couverture", "صورة الغلاف"),
                             contentScale = ContentScale.FillBounds,
                             modifier = Modifier
                                 .requiredSize(baseWdp, baseHdp)
@@ -291,8 +308,16 @@ fun CoverCalibratorDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Scale", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${"%.2f".format(zoomFactor)}×", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            tr("Scale", "Zoom", "التكبير"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            String.format(Locale.US, "%.2f×", zoomFactor),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                     Slider(
                         value = zoomFactor,
@@ -317,7 +342,7 @@ fun CoverCalibratorDialog(
                         onClick = onDismiss,
                         enabled = !saving,
                         modifier = Modifier.weight(1f),
-                    ) { Text("Cancel") }
+                    ) { Text(tr("Cancel", "Annuler", "إلغاء")) }
                     Button(
                         onClick = {
                             val bmp = bitmap ?: return@Button
@@ -329,8 +354,19 @@ fun CoverCalibratorDialog(
                             scope.launch {
                                 val saved = saveCroppedCover(ctx, playlistId, bmp, cropSizePx, activeScale, cx, cy)
                                 saving = false
-                                if (saved != null) onApplied(saved)
-                                else toast(ctx, "Couldn't save calibrated cover")
+                                if (saved != null) {
+                                    onApplied(saved)
+                                } else {
+                                    toast(
+                                        ctx,
+                                        trLang(
+                                            appLang,
+                                            "Couldn't save calibrated cover",
+                                            "Impossible d'enregistrer la couverture ajustée",
+                                            "تعذّر حفظ الغلاف بعد الضبط",
+                                        ),
+                                    )
+                                }
                             }
                         },
                         enabled = bitmap != null && !saving,
@@ -339,7 +375,7 @@ fun CoverCalibratorDialog(
                         if (saving) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                         } else {
-                            Text("Apply", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                            Text(tr("Apply", "Appliquer", "تطبيق"), fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

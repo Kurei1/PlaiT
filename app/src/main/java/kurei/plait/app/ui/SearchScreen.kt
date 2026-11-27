@@ -38,11 +38,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kurei.plait.app.data.AppLanguage
 import kurei.plait.app.data.local.LibraryCreatorRow
 import kurei.plait.app.data.remote.FollowedCreator
 import kurei.plait.app.data.remote.ListeningHistoryEntry
@@ -80,6 +83,53 @@ private fun initialsOf(name: String): String {
 private fun gradientFor(name: String): Brush {
     val idx = abs(name.hashCode()) % AvatarGradients.size
     return Brush.linearGradient(AvatarGradients[idx])
+}
+
+@Composable
+@ReadOnlyComposable
+private fun sourceLabel(source: SearchSource): String = when (source) {
+    SearchSource.ALL -> tr("All", "Tout", "الكل")
+    SearchSource.YOUTUBE -> tr("YouTube", "YouTube", "يوتيوب")
+    SearchSource.SOUNDCLOUD -> tr("SoundCloud", "SoundCloud", "ساوند كلاود")
+}
+
+@Composable
+@ReadOnlyComposable
+private fun contentTypeLabel(type: SearchContentType): String = when (type) {
+    SearchContentType.AUDIO -> tr("Audio", "Audio", "صوتيات")
+    SearchContentType.PLAYLISTS -> tr("Playlists", "Playlists", "قوائم التشغيل")
+    SearchContentType.PROFILES -> tr("Profiles", "Profils", "الحسابات")
+}
+
+@Composable
+@ReadOnlyComposable
+private fun localizeSearchError(err: String): String = when (err) {
+    "No internet connection" -> tr("No internet connection", "Aucune connexion Internet", "لا يوجد اتصال بالإنترنت")
+    "No results found" -> tr("No results found", "Aucun résultat trouvé", "لم يتم العثور على نتائج")
+    "No audio results found" -> tr("No audio results found", "Aucun résultat audio trouvé", "لم يتم العثور على نتائج صوتية")
+    "No playlists found" -> tr("No playlists found", "Aucune playlist trouvée", "لم يتم العثور على قوائم تشغيل")
+    "No profiles found" -> tr("No profiles found", "Aucun profil trouvé", "لم يتم العثور على حسابات")
+    "Search failed" -> tr("Search failed", "Échec de la recherche", "فشل البحث")
+    else -> err
+}
+
+@Composable
+@ReadOnlyComposable
+private fun localizeTotalUploads(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    return when (LocalAppLanguage.current) {
+        AppLanguage.FR -> trimmed
+            .replace(Regex("(?i)\\bvideos\\b"), "vidéos")
+            .replace(Regex("(?i)\\bvideo\\b"), "vidéo")
+            .replace(Regex("(?i)\\btracks\\b"), "pistes")
+            .replace(Regex("(?i)\\btrack\\b"), "piste")
+            .uppercase()
+        AppLanguage.AR -> trimmed
+            .replace(Regex("(?i)\\bvideos?\\b"), "فيديو")
+            .replace(Regex("(?i)\\btracks?\\b"), "مقطع")
+        else -> trimmed.uppercase()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -291,7 +341,7 @@ fun SearchContentPage(
                             .padding(top = 6.dp, bottom = 2.dp),
                     ) {
                         Text(
-                            text = "Search",
+                            text = tr("Search", "Rechercher", "البحث"),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.align(Alignment.CenterStart),
@@ -310,12 +360,12 @@ fun SearchContentPage(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.WifiOff,
-                                        contentDescription = "Offline",
+                                        contentDescription = tr("Offline", "Hors ligne", "بدون إنترنت"),
                                         tint = Color(0xFFFF6B87),
                                         modifier = Modifier.size(13.dp),
                                     )
                                     Text(
-                                        text = "Offline",
+                                        text = tr("Offline", "Hors ligne", "بدون إنترنت"),
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color(0xFFFF8A9F),
@@ -339,16 +389,16 @@ fun SearchContentPage(
                             ) {
                                 Icon(
                                     imageVector = if (isNotificationsMuted) Icons.Outlined.NotificationsOff else Icons.Outlined.Notifications,
-                                    contentDescription = "Notifications",
+                                    contentDescription = tr("Notifications", "Notifications", "الإشعارات"),
                                     tint = if (isNotificationsMuted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 if (hasUnreadNotifs) {
                                     Box(
                                         modifier = Modifier
-                                            .size(8.dp)
                                             .align(Alignment.TopEnd)
-                                            .offset(x = (-3).dp, y = 3.dp)
+                                            .padding(top = 3.dp, end = 3.dp)
+                                            .size(8.dp)
                                             .clip(CircleShape)
                                             .background(YtRed),
                                     )
@@ -373,9 +423,15 @@ fun SearchContentPage(
                         ) {
                             Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                             Text(
-                                "Search podcasts, stories, audio...",
+                                tr(
+                                    "Search podcasts, stories, audio...",
+                                    "Rechercher podcasts, histoires, audio...",
+                                    "ابحث عن بودكاست، قصص، صوتيات...",
+                                ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -388,8 +444,8 @@ fun SearchContentPage(
                     item(key = "continue_listening") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SectionHeaderRow(
-                                title = "CONTINUE LISTENING",
-                                actionLabel = "History",
+                                title = tr("CONTINUE LISTENING", "CONTINUER L'ÉCOUTE", "متابعة الاستماع"),
+                                actionLabel = tr("History", "Historique", "السجل"),
                                 onAction = { showListeningHistory = true },
                             )
                             if (curItem != null) {
@@ -428,13 +484,15 @@ fun SearchContentPage(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Spacer(Modifier.height(2.dp))
+                                            val artist = md.artist?.toString().orEmpty()
+                                            val remLabel = if (remSec > 0) {
+                                                val remFmt = TracklistExporter.formatDuration(remSec)
+                                                tr("$remFmt left", "$remFmt restant", "متبقي $remFmt")
+                                            } else {
+                                                tr("Paused", "En pause", "متوقف مؤقتاً")
+                                            }
                                             Text(
-                                                text = buildString {
-                                                    val artist = md.artist?.toString().orEmpty()
-                                                    if (artist.isNotBlank()) append("$artist · ")
-                                                    if (remSec > 0) append("${TracklistExporter.formatDuration(remSec)} left")
-                                                    else append("Paused")
-                                                },
+                                                text = if (artist.isNotBlank()) "$artist · $remLabel" else remLabel,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -457,7 +515,7 @@ fun SearchContentPage(
                                         ) {
                                             Icon(
                                                 if (playerState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                                contentDescription = "Play/Pause",
+                                                contentDescription = if (playerState.isPlaying) tr("Pause", "Pause", "إيقاف مؤقت") else tr("Play", "Lecture", "تشغيل"),
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }
@@ -494,12 +552,14 @@ fun SearchContentPage(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Spacer(Modifier.height(2.dp))
+                                            val remLabel = if (remSec > 0) {
+                                                val remFmt = TracklistExporter.formatDuration(remSec)
+                                                tr("$remFmt left", "$remFmt restant", "متبقي $remFmt")
+                                            } else {
+                                                tr("Resume", "Reprendre", "استئناف")
+                                            }
                                             Text(
-                                                text = buildString {
-                                                    if (fallbackHist.channel.isNotBlank()) append("${fallbackHist.channel} · ")
-                                                    if (remSec > 0) append("${TracklistExporter.formatDuration(remSec)} left")
-                                                    else append("Resume")
-                                                },
+                                                text = if (fallbackHist.channel.isNotBlank()) "${fallbackHist.channel} · $remLabel" else remLabel,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -517,7 +577,7 @@ fun SearchContentPage(
                                             onClick = { vm.resumeFromListeningHistory(fallbackHist) },
                                             modifier = Modifier.size(40.dp),
                                         ) {
-                                            Icon(Icons.Default.PlayArrow, "Resume", modifier = Modifier.size(20.dp))
+                                            Icon(Icons.Default.PlayArrow, tr("Resume", "Reprendre", "استئناف"), modifier = Modifier.size(20.dp))
                                         }
                                     }
                                 }
@@ -530,8 +590,12 @@ fun SearchContentPage(
                 item(key = "following_row") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionHeaderRow(
-                            title = "FOLLOWING (${followed.size})",
-                            actionLabel = if (followed.isNotEmpty()) "Manage" else null,
+                            title = tr(
+                                "FOLLOWING (${followed.size})",
+                                "ABONNEMENTS (${followed.size})",
+                                "المتابَعون (${followed.size})",
+                            ),
+                            actionLabel = if (followed.isNotEmpty()) tr("Manage", "Gérer", "إدارة") else null,
                             onAction = { showManageSheet = true },
                             isHidden = hideFollowingSection,
                             onToggleHidden = {
@@ -547,7 +611,11 @@ fun SearchContentPage(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
-                                        "Follow any channel or creator to see their latest uploads here and get notified.",
+                                        tr(
+                                            "Follow any channel or creator to see their latest uploads here and get notified.",
+                                            "Suivez une chaîne ou un créateur pour voir ses dernières publications ici et recevoir des notifications.",
+                                            "تابع أي قناة أو صانع محتوى لرؤية أحدث منشوراته هنا وتلقي الإشعارات.",
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(14.dp),
@@ -586,8 +654,8 @@ fun SearchContentPage(
                     item(key = "library_creators") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SectionHeaderRow(
-                                title = "FROM YOUR LIBRARY",
-                                actionLabel = if (libraryCreators.size > 10 || allUnfollowedLib.size > 10) "Show more" else null,
+                                title = tr("FROM YOUR LIBRARY", "DE VOTRE BIBLIOTHÈQUE", "من مكتبتك"),
+                                actionLabel = if (libraryCreators.size > 10 || allUnfollowedLib.size > 10) tr("Show more", "Voir plus", "عرض المزيد") else null,
                                 onAction = { showAllLibraryCreators = true },
                                 isHidden = hideLibrarySection,
                                 onToggleHidden = {
@@ -631,8 +699,8 @@ fun SearchContentPage(
                 if (latestFeed.isNotEmpty()) {
                     item(key = "latest_header") {
                         SectionHeaderRow(
-                            title = "LATEST FROM FOLLOWING",
-                            actionLabel = "Refresh",
+                            title = tr("LATEST FROM FOLLOWING", "DERNIÈRES PUBLICATIONS", "الأحدث ممن تتابعهم"),
+                            actionLabel = tr("Refresh", "Actualiser", "تحديث"),
                             onAction = { vm.syncFollowedCreators(force = true) },
                             isHidden = hideLatestSection,
                             onToggleHidden = {
@@ -693,14 +761,24 @@ fun SearchContentPage(
                         },
                         modifier = Modifier.size(38.dp),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            tr("Back", "Retour", "رجوع"),
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
                             Text(
-                                "Search YouTube & SoundCloud...",
+                                tr(
+                                    "Search YouTube & SoundCloud...",
+                                    "Rechercher sur YouTube et SoundCloud...",
+                                    "ابحث في يوتيوب وساوند كلاود...",
+                                ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         BasicTextField(
@@ -729,7 +807,7 @@ fun SearchContentPage(
                             },
                             modifier = Modifier.size(34.dp),
                         ) {
-                            Icon(Icons.Default.Close, "Clear", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Close, tr("Clear", "Effacer", "مسح"), modifier = Modifier.size(18.dp))
                         }
                     }
                     IconButton(
@@ -737,12 +815,16 @@ fun SearchContentPage(
                         enabled = query.isNotBlank(),
                         modifier = Modifier.size(38.dp),
                     ) {
-                        Icon(Icons.Default.Search, "Search", tint = if (query.isNotBlank()) AccentViolet else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(
+                            Icons.Default.Search,
+                            tr("Search", "Rechercher", "بحث"),
+                            tint = if (query.isNotBlank()) AccentViolet else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
 
-            // Filter Strip: All | YouTube | SoundCloud  |  Audio | Playlists
+            // Filter Strip: All | YouTube | SoundCloud  |  Audio | Playlists | Profiles
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -759,7 +841,7 @@ fun SearchContentPage(
                         SearchSource.ALL -> AccentViolet
                     }
                     FilterPill(
-                        label = src.label,
+                        label = sourceLabel(src),
                         active = active,
                         accent = activeBorder,
                         onClick = { vm.setSearchSource(src) },
@@ -775,7 +857,7 @@ fun SearchContentPage(
                 )
                 SearchContentType.entries.forEach { type ->
                     FilterPill(
-                        label = type.label,
+                        label = contentTypeLabel(type),
                         active = contentType == type,
                         accent = AccentViolet,
                         onClick = { vm.setSearchContentType(if (contentType == type) null else type) },
@@ -786,8 +868,8 @@ fun SearchContentPage(
             if (submittedQuery.isBlank()) {
                 // Search History (#07)
                 SectionHeaderRow(
-                    title = "SEARCH HISTORY",
-                    actionLabel = if (history.isNotEmpty()) "Clear" else null,
+                    title = tr("SEARCH HISTORY", "HISTORIQUE DE RECHERCHE", "سجل البحث"),
+                    actionLabel = if (history.isNotEmpty()) tr("Clear", "Effacer", "مسح") else null,
                     actionDanger = true,
                     onAction = { vm.searchStore.clearHistory() },
                 )
@@ -795,7 +877,7 @@ fun SearchContentPage(
                 if (history.isEmpty()) {
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Text(
-                            "No recent searches yet",
+                            tr("No recent searches yet", "Aucune recherche récente", "لا توجد عمليات بحث حديثة بعد"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                         )
@@ -834,7 +916,12 @@ fun SearchContentPage(
                                         onClick = { vm.searchStore.removeHistory(h.query) },
                                         modifier = Modifier.size(26.dp),
                                     ) {
-                                        Icon(Icons.Default.Close, "Remove", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(
+                                            Icons.Default.Close,
+                                            tr("Remove", "Supprimer", "إزالة"),
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
                                 }
                             }
@@ -853,11 +940,12 @@ fun SearchContentPage(
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
-                } else if (searchError != null && resultsEmpty) {
+                } else if (resultsEmpty) {
+                    val emptyMsg = localizeSearchError(searchError ?: "No results found")
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Default.SearchOff, null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(searchError!!, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(emptyMsg, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else when (contentType) {
@@ -870,8 +958,8 @@ fun SearchContentPage(
                             if (profileResults.isNotEmpty()) {
                                 item(key = "all_prof_header") {
                                     SectionHeaderRow(
-                                        title = "PROFILES",
-                                        actionLabel = if (profileResults.size > 3) "See all" else null,
+                                        title = tr("PROFILES", "PROFILS", "الحسابات"),
+                                        actionLabel = if (profileResults.size > 3) tr("See all", "Voir tout", "عرض الكل") else null,
                                         onAction = { vm.setSearchContentType(SearchContentType.PROFILES) },
                                     )
                                 }
@@ -895,8 +983,8 @@ fun SearchContentPage(
                                 item(key = "all_pl_header") {
                                     Spacer(Modifier.height(4.dp))
                                     SectionHeaderRow(
-                                        title = "PLAYLISTS",
-                                        actionLabel = if (playlistResults.size > 3) "See all" else null,
+                                        title = tr("PLAYLISTS", "PLAYLISTS", "قوائم التشغيل"),
+                                        actionLabel = if (playlistResults.size > 3) tr("See all", "Voir tout", "عرض الكل") else null,
                                         onAction = { vm.setSearchContentType(SearchContentType.PLAYLISTS) },
                                     )
                                 }
@@ -913,7 +1001,7 @@ fun SearchContentPage(
                                 item(key = "all_audio_header") {
                                     Spacer(Modifier.height(4.dp))
                                     SectionHeaderRow(
-                                        title = "AUDIO",
+                                        title = tr("AUDIO", "AUDIO", "صوتيات"),
                                         actionLabel = null,
                                     )
                                 }
@@ -1025,16 +1113,24 @@ fun SearchContentPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Following (${followed.size})",
+                        tr(
+                            "Following (${followed.size})",
+                            "Abonnements (${followed.size})",
+                            "المتابَعون (${followed.size})",
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    TextButton({ showManageSheet = false }) { Text("Done") }
+                    TextButton({ showManageSheet = false }) { Text(tr("Done", "Terminé", "تم")) }
                 }
                 Spacer(Modifier.height(8.dp))
                 if (followed.isEmpty()) {
                     Text(
-                        "You aren't following any channels yet.",
+                        tr(
+                            "You aren't following any channels yet.",
+                            "Vous ne suivez encore aucune chaîne.",
+                            "أنت لا تتابع أي قنوات بعد.",
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 24.dp),
                     )
@@ -1073,7 +1169,8 @@ fun SearchContentPage(
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             SourceMiniTag(c.source)
                                             Text(
-                                                if (c.notifyEnabled) "Notifications on" else "Notifications off",
+                                                if (c.notifyEnabled) tr("Notifications on", "Notifications activées", "الإشعارات مفعّلة")
+                                                else tr("Notifications off", "Notifications désactivées", "الإشعارات متوقفة"),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -1085,7 +1182,7 @@ fun SearchContentPage(
                                     ) {
                                         Icon(
                                             if (c.notifyEnabled) Icons.Default.NotificationsActive else Icons.Outlined.NotificationsOff,
-                                            contentDescription = "Toggle notifications",
+                                            contentDescription = tr("Toggle notifications", "Activer/désactiver les notifications", "تبديل الإشعارات"),
                                             tint = if (c.notifyEnabled) AccentViolet else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(19.dp),
                                         )
@@ -1095,7 +1192,7 @@ fun SearchContentPage(
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                         modifier = Modifier.height(32.dp),
                                     ) {
-                                        Text("Unfollow", fontSize = 11.5.sp)
+                                        Text(tr("Unfollow", "Se désabonner", "إلغاء المتابعة"), fontSize = 11.5.sp)
                                     }
                                 }
                             }
@@ -1114,29 +1211,36 @@ fun SearchContentPage(
         val trackEntity = remember(targetAdd) { targetAdd.toTrackEntity() }
         AlertDialog(
             onDismissRequest = { addToPlaylistItem = null },
-            title = { Text("Add to playlist") },
+            title = { Text(tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل")) },
             text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    allPlaylists.forEach { ps ->
-                        val isAdded = ps.playlist.playlistId in containing
-                        Surface(
-                            onClick = { vm.addTrackToOtherPlaylist(ps.playlist.playlistId, ps.playlist.title, trackEntity) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(ps.playlist.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (isAdded) {
-                                    Icon(Icons.Default.CheckCircle, "Added", tint = Color(0xFF4ADE80), modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
+                if (allPlaylists.isEmpty()) {
+                    Text(
+                        tr("No playlists yet", "Aucune playlist pour le moment", "لا توجد قوائم تشغيل بعد"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        allPlaylists.forEach { ps ->
+                            val isAdded = ps.playlist.playlistId in containing
+                            Surface(
+                                onClick = { vm.addTrackToOtherPlaylist(ps.playlist.playlistId, ps.playlist.title, trackEntity) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(ps.playlist.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (isAdded) {
+                                        Icon(Icons.Default.CheckCircle, tr("Added", "Ajouté", "تمت الإضافة"), tint = Color(0xFF4ADE80), modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                    }
+                                    Text("${ps.trackCount}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text("${ps.trackCount}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton({ addToPlaylistItem = null }) { Text("Done") } },
+            confirmButton = { TextButton({ addToPlaylistItem = null }) { Text(tr("Done", "Terminé", "تم")) } },
         )
     }
 }
@@ -1150,6 +1254,7 @@ private fun SectionHeaderRow(
     isHidden: Boolean? = null,
     onToggleHidden: (() -> Unit)? = null,
 ) {
+    val isArabic = LocalAppLanguage.current == AppLanguage.AR
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1163,7 +1268,7 @@ private fun SectionHeaderRow(
                 text = title,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.85.sp,
+                letterSpacing = if (isArabic) 0.sp else 0.85.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (isHidden != null && onToggleHidden != null) {
@@ -1176,7 +1281,8 @@ private fun SectionHeaderRow(
                 ) {
                     Icon(
                         imageVector = if (isHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        contentDescription = if (isHidden) "Show section" else "Hide section",
+                        contentDescription = if (isHidden) tr("Show section", "Afficher la section", "إظهار القسم")
+                        else tr("Hide section", "Masquer la section", "إخفاء القسم"),
                         tint = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
@@ -1231,13 +1337,14 @@ private fun SourceMiniTag(source: SearchSource) {
         SearchSource.SOUNDCLOUD -> Color(0xFFFFAA66)
         SearchSource.ALL -> Color(0xFFD8C2FF)
     }
+    val tagText = if (source == SearchSource.ALL) tr("ALL", "TOUT", "الكل") else source.shortTag
     Box(
         Modifier
             .clip(RoundedCornerShape(6.dp))
             .background(bg)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        Text(source.shortTag, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, color = fg)
+        Text(tagText, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, color = fg)
     }
 }
 
@@ -1251,6 +1358,7 @@ private fun CreatorAvatarCard(
     onClick: () -> Unit,
     onToggleFollow: () -> Unit,
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Column(
         modifier = Modifier.width(78.dp).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1282,7 +1390,7 @@ private fun CreatorAvatarCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(x = 2.dp, y = 2.dp)
+                    .offset(x = if (isRtl) (-2).dp else 2.dp, y = 2.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (source == SearchSource.SOUNDCLOUD) ScOrange else YtRed)
                     .border(1.5.dp, MaterialTheme.colorScheme.background, RoundedCornerShape(6.dp))
@@ -1308,7 +1416,13 @@ private fun CreatorAvatarCard(
                     .clickable(onClick = onToggleFollow)
                     .padding(horizontal = 9.dp, vertical = 3.dp),
             ) {
-                Text("+ Follow", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD8C2FF))
+                Text(
+                    tr("+ Follow", "+ Suivre", "+ متابعة"),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFD8C2FF),
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -1379,7 +1493,7 @@ private fun AudioResultCard(
                 Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = item.channel.ifBlank { item.source.label },
+                        text = item.channel.ifBlank { sourceLabel(item.source) },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1396,7 +1510,8 @@ private fun AudioResultCard(
                 ) {
                     Icon(
                         imageVector = if (isVisited) Icons.Default.Visibility else Icons.Outlined.Visibility,
-                        contentDescription = if (isVisited) "Visited" else "Not visited",
+                        contentDescription = if (isVisited) tr("Visited", "Déjà écouté", "تمت مشاهدته")
+                        else tr("Not visited", "Non écouté", "لم تتم مشاهدته"),
                         tint = if (isVisited) AccentViolet else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
                         modifier = Modifier.size(19.dp),
                     )
@@ -1405,17 +1520,26 @@ private fun AudioResultCard(
                 IconButton(onClick = onToggleFollow, modifier = Modifier.size(32.dp)) {
                     Icon(
                         if (isFollowed) Icons.Default.NotificationsActive else Icons.Default.PersonAdd,
-                        contentDescription = if (isFollowed) "Unfollow" else "Follow",
+                        contentDescription = if (isFollowed) tr("Unfollow", "Se désabonner", "إلغاء المتابعة")
+                        else tr("Follow", "Suivre", "متابعة"),
                         tint = if (isFollowed) AccentViolet else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
             }
             IconButton(onClick = onAddToPlaylist, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist", modifier = Modifier.size(19.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.PlaylistAdd,
+                    tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل"),
+                    modifier = Modifier.size(19.dp),
+                )
             }
             IconButton(onClick = onDownload, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Download, "Download", modifier = Modifier.size(19.dp))
+                Icon(
+                    Icons.Default.Download,
+                    tr("Download", "Télécharger", "تنزيل"),
+                    modifier = Modifier.size(19.dp),
+                )
             }
         }
     }
@@ -1467,7 +1591,7 @@ private fun PlaylistResultCard(
                 Spacer(Modifier.height(3.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = item.uploader.ifBlank { item.source.label },
+                        text = item.uploader.ifBlank { sourceLabel(item.source) },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1482,7 +1606,7 @@ private fun PlaylistResultCard(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.height(34.dp),
             ) {
-                Text("Import", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Import", "Importer", "استيراد"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1554,7 +1678,7 @@ private fun ProfileResultCard(
                 ) {
                     Icon(Icons.Default.Check, null, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Following", fontSize = 11.5.sp)
+                    Text(tr("Following", "Abonné", "متابَع"), fontSize = 11.5.sp)
                 }
             } else {
                 FilledTonalButton(
@@ -1562,20 +1686,33 @@ private fun ProfileResultCard(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     modifier = Modifier.height(34.dp),
                 ) {
-                    Text("+ Follow", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("+ Follow", "+ Suivre", "+ متابعة"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
 }
 
+@Composable
+@ReadOnlyComposable
 private fun formatSubs(count: Long, source: SearchSource = SearchSource.YOUTUBE): String {
-    val unit = if (source == SearchSource.SOUNDCLOUD) "followers" else "subscribers"
+    if (count <= 0L) return ""
+    val isSc = source == SearchSource.SOUNDCLOUD
     return when {
-        count >= 1_000_000L -> "${"%.1f".format(count / 1_000_000.0)}M $unit"
-        count >= 1_000L -> "${"%.1f".format(count / 1_000.0)}K $unit"
-        count > 0L -> "$count $unit"
-        else -> ""
+        count >= 1_000_000L -> {
+            val num = String.format(java.util.Locale.US, "%.1f", count / 1_000_000.0)
+            if (isSc) tr("${num}M followers", "${num}M abonnés", "$num مليون متابع")
+            else tr("${num}M subscribers", "${num}M abonnés", "$num مليون مشترك")
+        }
+        count >= 1_000L -> {
+            val num = String.format(java.util.Locale.US, "%.1f", count / 1_000.0)
+            if (isSc) tr("${num}K followers", "${num}k abonnés", "$num ألف متابع")
+            else tr("${num}K subscribers", "${num}k abonnés", "$num ألف مشترك")
+        }
+        else -> {
+            if (isSc) tr("$count followers", "$count abonnés", "$count متابع")
+            else tr("$count subscribers", "$count abonnés", "$count مشترك")
+        }
     }
 }
 
@@ -1664,7 +1801,11 @@ private fun CreatorProfileView(
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            tr("Back", "Retour", "رجوع"),
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 }
 
@@ -1737,7 +1878,11 @@ private fun CreatorProfileView(
                             modifier = Modifier.size(17.dp),
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(if (isFollowed) "Following" else "Follow", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (isFollowed) tr("Following", "Abonné", "متابَع") else tr("Follow", "Suivre", "متابعة"),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
 
                     if (isFollowed) {
@@ -1759,7 +1904,7 @@ private fun CreatorProfileView(
                                 ) {
                                     Icon(
                                         imageVector = if (notifyEnabled) Icons.Default.NotificationsActive else Icons.Outlined.NotificationsOff,
-                                        contentDescription = "Notification settings",
+                                        contentDescription = tr("Notification settings", "Paramètres de notification", "إعدادات الإشعارات"),
                                         tint = if (notifyEnabled) AccentViolet else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(19.dp),
                                     )
@@ -1776,7 +1921,7 @@ private fun CreatorProfileView(
                                 onDismissRequest = { showNotifyMenu = false },
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Enabled (Default)") },
+                                    text = { Text(tr("Enabled (Default)", "Activées (par défaut)", "مفعّلة (افتراضي)")) },
                                     leadingIcon = {
                                         Icon(
                                             Icons.Default.NotificationsActive,
@@ -1793,7 +1938,7 @@ private fun CreatorProfileView(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Disabled") },
+                                    text = { Text(tr("Disabled", "Désactivées", "معطّلة")) },
                                     leadingIcon = {
                                         Icon(
                                             Icons.Outlined.NotificationsOff,
@@ -1838,9 +1983,22 @@ private fun CreatorProfileView(
                         )
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (channelQuery.isEmpty()) {
-                                val itemNoun = if (src == SearchSource.SOUNDCLOUD) "tracks" else "videos"
+                                val chDisplay = name.ifBlank { tr("channel", "la chaîne", "القناة") }
+                                val placeholder = if (src == SearchSource.SOUNDCLOUD) {
+                                    tr(
+                                        "Search tracks in $chDisplay...",
+                                        "Rechercher des pistes dans $chDisplay...",
+                                        "ابحث عن المقاطع في $chDisplay...",
+                                    )
+                                } else {
+                                    tr(
+                                        "Search videos in $chDisplay...",
+                                        "Rechercher des vidéos dans $chDisplay...",
+                                        "ابحث عن الفيديوهات في $chDisplay...",
+                                    )
+                                }
                                 Text(
-                                    "Search $itemNoun in ${name.ifBlank { "channel" }}...",
+                                    placeholder,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodyMedium,
                                     maxLines = 1,
@@ -1871,7 +2029,7 @@ private fun CreatorProfileView(
                                 },
                                 modifier = Modifier.size(28.dp),
                             ) {
-                                Icon(Icons.Default.Close, "Clear", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Close, tr("Clear", "Effacer", "مسح"), modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -1892,33 +2050,75 @@ private fun CreatorProfileView(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    val emptyUploadsMsg = if (channelQuery.isNotBlank()) {
+                        if (src == SearchSource.SOUNDCLOUD) {
+                            tr(
+                                "No loaded tracks matched \"$channelQuery\"",
+                                "Aucune piste chargée ne correspond à « $channelQuery »",
+                                "لا توجد مقاطع محمّلة تطابق \"$channelQuery\"",
+                            )
+                        } else {
+                            tr(
+                                "No loaded videos matched \"$channelQuery\"",
+                                "Aucune vidéo chargée ne correspond à « $channelQuery »",
+                                "لا توجد فيديوهات محمّلة تطابق \"$channelQuery\"",
+                            )
+                        }
+                    } else {
+                        tr(
+                            "No uploads found for this channel",
+                            "Aucune publication trouvée pour cette chaîne",
+                            "لم يتم العثور على منشورات لهذه القناة",
+                        )
+                    }
                     Text(
-                        if (channelQuery.isNotBlank()) "No loaded videos matched \"$channelQuery\""
-                        else "No uploads found for this channel",
+                        emptyUploadsMsg,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (channelQuery.isNotBlank() && remoteSearchResults == null) {
                         FilledTonalButton(onClick = { onSearchChannel(channelQuery) }) {
                             Icon(Icons.Default.Search, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Search all uploads online")
+                            Text(
+                                tr(
+                                    "Search all uploads online",
+                                    "Rechercher dans toutes les publications en ligne",
+                                    "البحث في جميع المنشورات عبر الإنترنت",
+                                ),
+                            )
                         }
                     }
                 }
             }
         } else {
             item(key = "profile_uploads_lbl") {
-                val totalLbl = profile?.totalUploadsLabel.orEmpty()
+                val totalLbl = localizeTotalUploads(profile?.totalUploadsLabel.orEmpty())
                 val headerTitle = when {
-                    channelQuery.isNotBlank() -> "MATCHING (${displayedUploads.size})"
-                    totalLbl.isNotBlank() -> "UPLOADS · ${totalLbl.uppercase()}"
-                    hasMore -> "UPLOADS (${displayedUploads.size}+)"
-                    else -> "UPLOADS (${displayedUploads.size})"
+                    channelQuery.isNotBlank() -> tr(
+                        "MATCHING (${displayedUploads.size})",
+                        "RÉSULTATS (${displayedUploads.size})",
+                        "المطابقة (${displayedUploads.size})",
+                    )
+                    totalLbl.isNotBlank() -> tr(
+                        "UPLOADS · $totalLbl",
+                        "PUBLICATIONS · $totalLbl",
+                        "المنشورات · $totalLbl",
+                    )
+                    hasMore -> tr(
+                        "UPLOADS (${displayedUploads.size}+)",
+                        "PUBLICATIONS (${displayedUploads.size}+)",
+                        "المنشورات (+${displayedUploads.size})",
+                    )
+                    else -> tr(
+                        "UPLOADS (${displayedUploads.size})",
+                        "PUBLICATIONS (${displayedUploads.size})",
+                        "المنشورات (${displayedUploads.size})",
+                    )
                 }
                 Box(Modifier.padding(horizontal = 16.dp)) {
                     SectionHeaderRow(
                         title = headerTitle,
-                        actionLabel = if (channelQuery.isNotBlank() && remoteSearchResults == null) "Search deeper" else null,
+                        actionLabel = if (channelQuery.isNotBlank() && remoteSearchResults == null) tr("Search deeper", "Recherche approfondie", "بحث أعمق") else null,
                         onAction = { onSearchChannel(channelQuery) },
                     )
                 }
@@ -1983,10 +2183,18 @@ private fun CreatorProfileView(
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             IconButton(onClick = { onAddToPlaylist(item) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist", modifier = Modifier.size(19.dp))
+                                Icon(
+                                    Icons.AutoMirrored.Filled.PlaylistAdd,
+                                    tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل"),
+                                    modifier = Modifier.size(19.dp),
+                                )
                             }
                             IconButton(onClick = { onDownload(item) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Download, "Download", modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Default.Download,
+                                    tr("Download", "Télécharger", "تنزيل"),
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                         }
                     }
@@ -2037,17 +2245,25 @@ private fun ListeningHistoryView(
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    tr("Back", "Retour", "رجوع"),
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Text(
-                text = "Listening History",
+                text = tr("Listening History", "Historique d'écoute", "سجل الاستماع"),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
             if (entries.isNotEmpty()) {
                 TextButton(onClick = onClear) {
-                    Text("Clear", color = Color(0xFFFF5C7C), fontWeight = FontWeight.Bold)
+                    Text(
+                        tr("Clear", "Effacer", "مسح"),
+                        color = Color(0xFFFF5C7C),
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }
@@ -2064,10 +2280,21 @@ private fun ListeningHistoryView(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Save listening history", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (enabled) "Resume older tracks right where you left off"
-                        else "Paused — new plays won't be recorded",
+                        tr("Save listening history", "Enregistrer l'historique d'écoute", "حفظ سجل الاستماع"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        if (enabled) tr(
+                            "Resume older tracks right where you left off",
+                            "Reprenez vos anciennes pistes là où vous vous êtes arrêté",
+                            "استأنف المقاطع السابقة من حيث توقفت",
+                        ) else tr(
+                            "Paused — new plays won't be recorded",
+                            "En pause — les nouvelles écoutes ne seront pas enregistrées",
+                            "متوقف مؤقتاً — لن يتم تسجيل التشغيلات الجديدة",
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2081,7 +2308,15 @@ private fun ListeningHistoryView(
         if (entries.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text(
-                    if (enabled) "No listening history yet" else "Listening history is off",
+                    if (enabled) tr(
+                        "No listening history yet",
+                        "Aucun historique d'écoute pour le moment",
+                        "لا يوجد سجل استماع بعد",
+                    ) else tr(
+                        "Listening history is off",
+                        "L'historique d'écoute est désactivé",
+                        "سجل الاستماع متوقف",
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -2127,17 +2362,17 @@ private fun ListeningHistoryView(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Spacer(Modifier.height(2.dp))
+                                val statusPart = if (e.durationMs > 0L && remSec > 3L) {
+                                    val remFmt = TracklistExporter.formatDuration(remSec)
+                                    tr("$remFmt left", "$remFmt restant", "متبقي $remFmt")
+                                } else if (e.positionMs > 0L) {
+                                    val posFmt = TracklistExporter.formatDuration(e.positionMs / 1000L)
+                                    tr("At $posFmt", "À $posFmt", "عند $posFmt")
+                                } else {
+                                    tr("Tap to play", "Appuyer pour lire", "اضغط للتشغيل")
+                                }
                                 Text(
-                                    text = buildString {
-                                        if (e.channel.isNotBlank()) append("${e.channel} · ")
-                                        if (e.durationMs > 0L && remSec > 3L) {
-                                            append("${TracklistExporter.formatDuration(remSec)} left")
-                                        } else if (e.positionMs > 0L) {
-                                            append("At ${TracklistExporter.formatDuration(e.positionMs / 1000L)}")
-                                        } else {
-                                            append("Tap to play")
-                                        }
-                                    },
+                                    text = if (e.channel.isNotBlank()) "${e.channel} · $statusPart" else statusPart,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -2156,7 +2391,7 @@ private fun ListeningHistoryView(
                             IconButton(onClick = { onRemove(e.videoId) }, modifier = Modifier.size(30.dp)) {
                                 Icon(
                                     Icons.Default.Close,
-                                    "Remove",
+                                    tr("Remove", "Supprimer", "إزالة"),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -2212,14 +2447,23 @@ private fun AllLibraryCreatorsView(
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    tr("Back", "Retour", "رجوع"),
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Text(
-                text = "From Your Library (${creators.size})",
+                text = tr(
+                    "From Your Library (${creators.size})",
+                    "De votre bibliothèque (${creators.size})",
+                    "من مكتبتك (${creators.size})",
+                ),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
         }
 
@@ -2243,9 +2487,15 @@ private fun AllLibraryCreatorsView(
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (filter.isEmpty()) {
                         Text(
-                            "Search creators in your library...",
+                            tr(
+                                "Search creators in your library...",
+                                "Rechercher des créateurs dans votre bibliothèque...",
+                                "ابحث عن صناع المحتوى في مكتبتك...",
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     BasicTextField(
@@ -2259,7 +2509,7 @@ private fun AllLibraryCreatorsView(
                 }
                 if (filter.isNotEmpty()) {
                     IconButton(onClick = { filter = "" }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, "Clear", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Close, tr("Clear", "Effacer", "مسح"), modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -2269,7 +2519,14 @@ private fun AllLibraryCreatorsView(
 
         if (filtered.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text("No creators match \"$filter\"", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    tr(
+                        "No creators match \"$filter\"",
+                        "Aucun créateur ne correspond à « $filter »",
+                        "لا يوجد صانع محتوى يطابق \"$filter\"",
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         } else {
             LazyColumn(
@@ -2323,7 +2580,7 @@ private fun AllLibraryCreatorsView(
                                 ) {
                                     Icon(Icons.Default.Check, null, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Following", fontSize = 11.5.sp)
+                                    Text(tr("Following", "Abonné", "متابَع"), fontSize = 11.5.sp)
                                 }
                             } else {
                                 FilledTonalButton(
@@ -2331,7 +2588,7 @@ private fun AllLibraryCreatorsView(
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     modifier = Modifier.height(32.dp),
                                 ) {
-                                    Text("+ Follow", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(tr("+ Follow", "+ Suivre", "+ متابعة"), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

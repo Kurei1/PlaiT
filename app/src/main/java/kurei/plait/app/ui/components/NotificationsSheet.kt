@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -18,10 +19,10 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -30,17 +31,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
-import kurei.plait.app.R
+import kurei.plait.app.data.AppLanguage
 import kurei.plait.app.data.remote.PlaitUpdateManager
 import kurei.plait.app.data.remote.RemoteNotificationItem
 import kurei.plait.app.data.remote.UpdateDownloadState
+import kurei.plait.app.ui.LocalAppLanguage
+import kurei.plait.app.ui.resolvedLanguage
+import kurei.plait.app.ui.tr
+import kurei.plait.app.ui.trLang
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -88,13 +92,13 @@ fun NotificationsDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = if (isMuted) Icons.Outlined.NotificationsOff else Icons.Outlined.Notifications,
-                            contentDescription = "Notifications",
+                            contentDescription = tr("Notifications", "Notifications", "الإشعارات"),
                             tint = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else NeonCyan,
                             modifier = Modifier.size(24.dp),
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = stringResource(R.string.notifications_title),
+                            text = tr("Notifications", "Notifications", "الإشعارات"),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -109,7 +113,11 @@ fun NotificationsDialog(
                         ) {
                             Icon(
                                 imageVector = if (isMuted) Icons.Outlined.NotificationsOff else Icons.Outlined.Notifications,
-                                contentDescription = if (isMuted) "Unmute" else "Mute",
+                                contentDescription = if (isMuted) {
+                                    tr("Unmute", "Réactiver le son", "إلغاء الكتم")
+                                } else {
+                                    tr("Mute", "Couper le son", "كتم")
+                                },
                                 tint = if (isMuted) NeonRed else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -122,7 +130,7 @@ fun NotificationsDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
-                                contentDescription = "Close",
+                                contentDescription = tr("Close", "Fermer", "إغلاق"),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -139,14 +147,23 @@ fun NotificationsDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (isMuted) stringResource(R.string.notifications_muted_desc) else stringResource(R.string.notifications_active_desc),
+                        text = if (isMuted) {
+                            tr("Toast alerts are muted", "Les alertes Toast sont désactivées", "تم كتم التنبيهات المنبثقة")
+                        } else {
+                            tr(
+                                "Alerts active for new announcements",
+                                "Alertes actives pour les annonces",
+                                "التنبيهات مفعلة للإعلانات الجديدة",
+                            )
+                        },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                     )
 
                     if (notifications.isNotEmpty()) {
                         Text(
-                            text = stringResource(R.string.clear_all),
+                            text = tr("Clear All", "Tout effacer", "مسح الكل"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = NeonRed,
@@ -176,7 +193,11 @@ fun NotificationsDialog(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = stringResource(R.string.no_notifications_yet),
+                                text = tr(
+                                    "No notifications yet",
+                                    "Aucune notification pour le moment",
+                                    "لا توجد إشعارات حتى الآن",
+                                ),
                                 fontSize = 14.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -256,7 +277,7 @@ fun NotificationCard(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "Delete",
+                        contentDescription = tr("Delete", "Supprimer", "حذف"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                         modifier = Modifier.size(18.dp),
                     )
@@ -277,6 +298,7 @@ fun NotificationCard(
             // Bottom Row: Action button (left) and Date in bottom-right corner
             Spacer(modifier = Modifier.height(10.dp))
             val ctx = LocalContext.current
+            val appLang = LocalAppLanguage.current
             val scope = rememberCoroutineScope()
             val updateState by PlaitUpdateManager.state.collectAsState()
             val isUpdateNotif = item.actionType.equals("UPDATE", ignoreCase = true)
@@ -303,13 +325,17 @@ fun NotificationCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Downloading ${dlState.percentage}% · ${dlState.formattedDownloaded} / ${dlState.formattedTotal}",
+                                text = tr(
+                                    "Downloading ${dlState.percentage}% · ${dlState.formattedDownloaded} / ${dlState.formattedTotal}",
+                                    "Téléchargement ${dlState.percentage}% · ${dlState.formattedDownloaded} / ${dlState.formattedTotal}",
+                                    "جارٍ التحميل ${dlState.percentage}% · ${dlState.formattedDownloaded} / ${dlState.formattedTotal}",
+                                ),
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = NeonGreen,
                             )
                             Text(
-                                text = "Cancel",
+                                text = tr("Cancel", "Annuler", "إلغاء"),
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = NeonRed,
@@ -350,9 +376,14 @@ fun NotificationCard(
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                                 modifier = Modifier.height(34.dp),
                             ) {
-                                Icon(Icons.Outlined.OpenInNew, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Color.Black, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("View Release Page", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text(
+                                    tr("View Release Page", "Voir la page de version", "عرض صفحة الإصدار"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
+                                )
                             }
                         }
                         dlState != null -> {
@@ -369,7 +400,12 @@ fun NotificationCard(
                             ) {
                                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.Black)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Preparing...", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text(
+                                    tr("Preparing...", "Préparation...", "جارٍ التحضير..."),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
+                                )
                             }
                         }
                         readyState != null || cachedApk != null -> {
@@ -384,7 +420,12 @@ fun NotificationCard(
                             ) {
                                 Icon(Icons.Outlined.SystemUpdate, null, tint = Color.Black, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Update", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                Text(
+                                    tr("Update", "Mettre à jour", "تحديث"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Black,
+                                )
                             }
                         }
                         else -> {
@@ -409,7 +450,12 @@ fun NotificationCard(
                                 Icon(Icons.Outlined.Download, null, tint = Color.Black, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = item.actionLabel.ifBlank { "Download" },
+                                    text = localizedNotifActionLabel(
+                                        raw = item.actionLabel,
+                                        defaultEn = "Download",
+                                        defaultFr = "Télécharger",
+                                        defaultAr = "تحميل",
+                                    ),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.Black,
@@ -419,7 +465,7 @@ fun NotificationCard(
                     }
 
                     Text(
-                        text = formatTimestamp(item.timestamp),
+                        text = formatTimestamp(item.timestamp, appLang),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                         modifier = Modifier.padding(bottom = 2.dp),
@@ -433,20 +479,14 @@ fun NotificationCard(
                 ) {
                     val isInternalRoute = item.actionType.lowercase() in setOf("feedback_reply", "playlist_update", "creator_upload")
                     if (item.actionUrl.isNotBlank() && !isInternalRoute) {
-                        val buttonText = item.actionLabel.ifBlank {
-                            when {
-                                item.actionType.equals("SUP", ignoreCase = true) || item.actionType.equals("SUPPORT", ignoreCase = true) -> "Support"
-                                else -> "View Details"
-                            }
+                        val isSupport = item.actionType.equals("SUP", ignoreCase = true) || item.actionType.equals("SUPPORT", ignoreCase = true)
+                        val buttonText = if (isSupport) {
+                            localizedNotifActionLabel(item.actionLabel, "Support", "Soutenir", "دعم")
+                        } else {
+                            localizedNotifActionLabel(item.actionLabel, "View Details", "Voir les détails", "عرض التفاصيل")
                         }
-                        val iconVector = when {
-                            item.actionType.equals("SUP", ignoreCase = true) || item.actionType.equals("SUPPORT", ignoreCase = true) -> Icons.Outlined.FavoriteBorder
-                            else -> Icons.Outlined.OpenInNew
-                        }
-                        val btnColor = when {
-                            item.actionType.equals("SUP", ignoreCase = true) || item.actionType.equals("SUPPORT", ignoreCase = true) -> Color(0xFFFF5376)
-                            else -> NeonCyan
-                        }
+                        val iconVector = if (isSupport) Icons.Outlined.FavoriteBorder else Icons.AutoMirrored.Outlined.OpenInNew
+                        val btnColor = if (isSupport) Color(0xFFFF5376) else NeonCyan
 
                         Button(
                             onClick = { onActionClick(item.actionUrl) },
@@ -475,7 +515,7 @@ fun NotificationCard(
 
                     // Date positioned in the bottom right corner
                     Text(
-                        text = formatTimestamp(item.timestamp),
+                        text = formatTimestamp(item.timestamp, appLang),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                         modifier = Modifier.padding(bottom = 2.dp),
@@ -521,7 +561,7 @@ fun WhatsNewDialog(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "What's New",
+                            text = tr("What's New", "Nouveautés", "ما الجديد"),
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
@@ -559,7 +599,7 @@ fun WhatsNewDialog(
                     modifier = Modifier.fillMaxWidth().height(44.dp),
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    Text("Got it", fontWeight = FontWeight.Bold)
+                    Text(tr("Got it", "Compris", "حسناً"), fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -621,13 +661,21 @@ fun UpdateInfoDialog(
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(
-                                text = item.title.ifBlank { "Update Available" },
+                                text = item.title.ifBlank { tr("Update Available", "Mise à jour disponible", "تحديث متاح") },
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = if (targetVer.isNotBlank()) "PlaiT v$targetVer · Current v$currentVer" else "Current v$currentVer",
+                                text = if (targetVer.isNotBlank()) {
+                                    tr(
+                                        "PlaiT v$targetVer · Current v$currentVer",
+                                        "PlaiT v$targetVer · Actuelle v$currentVer",
+                                        "PlaiT v$targetVer · الحالي v$currentVer",
+                                    )
+                                } else {
+                                    tr("Current v$currentVer", "Actuelle v$currentVer", "الحالي v$currentVer")
+                                },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = NeonGreen,
@@ -635,7 +683,11 @@ fun UpdateInfoDialog(
                         }
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = tr("Close", "Fermer", "إغلاق"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
@@ -650,7 +702,13 @@ fun UpdateInfoDialog(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     Text(
-                        text = item.message.trim().ifBlank { "A new version of PlaiT is ready to download." },
+                        text = item.message.trim().ifBlank {
+                            tr(
+                                "A new version of PlaiT is ready to download.",
+                                "Une nouvelle version de PlaiT est prête à être téléchargée.",
+                                "إصدار جديد من PlaiT جاهز للتحميل.",
+                            )
+                        },
                         fontSize = 13.5.sp,
                         lineHeight = 20.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
@@ -665,13 +723,17 @@ fun UpdateInfoDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Downloading ${dlState.percentage}% · ${dlState.formattedDownloaded} / ${dlState.formattedTotal}",
+                            text = tr(
+                                "Downloading ${dlState.percentage}% · ${dlState.formattedDownloaded} / ${dlState.formattedTotal}",
+                                "Téléchargement ${dlState.percentage}% · ${dlState.formattedDownloaded} / ${dlState.formattedTotal}",
+                                "جارٍ التحميل ${dlState.percentage}% · ${dlState.formattedDownloaded} / ${dlState.formattedTotal}",
+                            ),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = NeonGreen,
                         )
                         Text(
-                            text = "Cancel",
+                            text = tr("Cancel", "Annuler", "إلغاء"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = NeonRed,
@@ -707,9 +769,13 @@ fun UpdateInfoDialog(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = NeonCyan),
                         ) {
-                            Icon(Icons.Outlined.OpenInNew, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, tint = Color.Black, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("View Release Page", fontWeight = FontWeight.Bold, color = Color.Black)
+                            Text(
+                                tr("View Release Page", "Voir la page de version", "عرض صفحة الإصدار"),
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                            )
                         }
                     }
                     dlState != null -> {
@@ -718,7 +784,7 @@ fun UpdateInfoDialog(
                             modifier = Modifier.fillMaxWidth().height(44.dp),
                             shape = RoundedCornerShape(14.dp),
                         ) {
-                            Text("Download in Background")
+                            Text(tr("Download in Background", "Télécharger en arrière-plan", "التحميل في الخلفية"))
                         }
                     }
                     isResolving -> {
@@ -731,7 +797,11 @@ fun UpdateInfoDialog(
                         ) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.Black)
                             Spacer(Modifier.width(8.dp))
-                            Text("Preparing Download...", fontWeight = FontWeight.Bold, color = Color.Black)
+                            Text(
+                                tr("Preparing Download...", "Préparation du téléchargement...", "جارٍ تحضير التحميل..."),
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                            )
                         }
                     }
                     readyState != null || cachedApk != null -> {
@@ -744,7 +814,11 @@ fun UpdateInfoDialog(
                         ) {
                             Icon(Icons.Outlined.SystemUpdate, null, tint = Color.Black, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Install Update", fontWeight = FontWeight.Bold, color = Color.Black)
+                            Text(
+                                tr("Install Update", "Installer la mise à jour", "تثبيت التحديث"),
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                            )
                         }
                     }
                     else -> {
@@ -766,7 +840,16 @@ fun UpdateInfoDialog(
                         ) {
                             Icon(Icons.Outlined.Download, null, tint = Color.Black, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(item.actionLabel.ifBlank { "Download Update" }, fontWeight = FontWeight.Bold, color = Color.Black)
+                            Text(
+                                localizedNotifActionLabel(
+                                    raw = item.actionLabel,
+                                    defaultEn = "Download Update",
+                                    defaultFr = "Télécharger la mise à jour",
+                                    defaultAr = "تحميل التحديث",
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Black,
+                            )
                         }
                     }
                 }
@@ -775,7 +858,44 @@ fun UpdateInfoDialog(
     }
 }
 
-private fun formatTimestamp(timestamp: Long): String {
-    val sdf = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
+@Composable
+@ReadOnlyComposable
+internal fun localizedNotifActionLabel(
+    raw: String,
+    defaultEn: String,
+    defaultFr: String,
+    defaultAr: String,
+): String {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank()) return tr(defaultEn, defaultFr, defaultAr)
+    return when (trimmed.lowercase(Locale.US)) {
+        "download" -> tr("Download", "Télécharger", "تحميل")
+        "download update" -> tr("Download Update", "Télécharger la mise à jour", "تحميل التحديث")
+        "support" -> tr("Support", "Soutenir", "دعم")
+        "view details" -> tr("View Details", "Voir les détails", "عرض التفاصيل")
+        "view release page" -> tr("View Release Page", "Voir la page de version", "عرض صفحة الإصدار")
+        else -> trimmed
+    }
+}
+
+private fun formatTimestamp(timestamp: Long, lang: AppLanguage): String {
+    val diffMs = System.currentTimeMillis() - timestamp
+    if (diffMs in 0 until 60_000L) {
+        return trLang(lang, "Just now", "À l'instant", "الآن")
+    }
+    if (diffMs in 60_000L until 3_600_000L) {
+        val mins = (diffMs / 60_000L).toInt()
+        return trLang(lang, "${mins}m ago", "Il y a ${mins} min", "منذ $mins د")
+    }
+    if (diffMs in 3_600_000L until 86_400_000L) {
+        val hrs = (diffMs / 3_600_000L).toInt()
+        return trLang(lang, "${hrs}h ago", "Il y a ${hrs} h", "منذ $hrs س")
+    }
+    val locale = when (resolvedLanguage(lang)) {
+        AppLanguage.AR -> Locale("ar")
+        AppLanguage.FR -> Locale.FRENCH
+        else -> Locale.ENGLISH
+    }
+    val sdf = SimpleDateFormat("MMM d, HH:mm", locale)
     return sdf.format(Date(timestamp))
 }

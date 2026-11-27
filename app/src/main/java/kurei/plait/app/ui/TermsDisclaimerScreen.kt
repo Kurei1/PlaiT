@@ -45,7 +45,7 @@ object TermsStore {
 
 @Composable
 fun TermsDisclaimerScreen(
-    onAgree: () -> Unit,
+    onAgree: (kurei.plait.app.data.AppLanguage?) -> Unit,
     onDisagreeAndClose: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -57,6 +57,7 @@ fun TermsDisclaimerScreen(
         }
     }
     var selectedLang by remember { mutableStateOf(defaultLang) }
+    var userChangedLang by remember { mutableStateOf(false) }
     var checked by remember { mutableStateOf(false) }
 
     val dir = if (selectedLang == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -120,7 +121,10 @@ fun TermsDisclaimerScreen(
                     listOf("en" to "English", "fr" to "Français", "ar" to "العربية").forEach { (code, label) ->
                         val active = selectedLang == code
                         Surface(
-                            onClick = { selectedLang = code },
+                            onClick = {
+                                selectedLang = code
+                                userChangedLang = true
+                            },
                             shape = RoundedCornerShape(10.dp),
                             color = if (active) colors.primary else Color.Transparent,
                         ) {
@@ -241,7 +245,14 @@ fun TermsDisclaimerScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
-                    onClick = onAgree,
+                    onClick = {
+                        val chosen = if (!userChangedLang) null else when (selectedLang) {
+                            "ar" -> kurei.plait.app.data.AppLanguage.AR
+                            "fr" -> kurei.plait.app.data.AppLanguage.FR
+                            else -> kurei.plait.app.data.AppLanguage.EN
+                        }
+                        onAgree(chosen)
+                    },
                     enabled = checked,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(50.dp),
