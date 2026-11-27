@@ -3727,10 +3727,14 @@ private fun DownloadTrackCard(
                 val subtitle = buildString {
                     if (item.channel.isNotBlank()) append("${item.channel} · ")
                     when {
+                        isFailed -> {
+                            if (item.totalBytes > 0L) append("${fmtMb(item.totalBytes)} · ")
+                            append(item.error?.takeIf { it.isNotBlank() } ?: failedFallback)
+                        }
                         isWorking && item.totalBytes > 0L -> append("${fmtMb(item.bytesRead)} / ${fmtMb(item.totalBytes)}")
                         isDone -> append(fmtMb(item.bytesRead))
                         item.totalBytes > 0L -> append(fmtMb(item.totalBytes))
-                        else -> append(if (isFailed) (item.error ?: failedFallback) else pendingSizeLabel)
+                        else -> append(pendingSizeLabel)
                     }
                 }
                 Text(

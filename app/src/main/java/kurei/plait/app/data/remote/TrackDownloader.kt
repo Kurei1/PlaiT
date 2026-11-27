@@ -62,10 +62,22 @@ data class DownloadSession(
     val totalDownloadedBytes: Long get() = items.filter { it.status != ItemStatus.SKIPPED }.sumOf { it.bytesRead }
     val totalKnownBytes: Long get() = items.filter { it.status != ItemStatus.SKIPPED }.sumOf { maxOf(it.totalBytes, it.bytesRead) }
     val progressFraction: Float
-        get() = when {
-            totalKnownBytes > 0L -> (totalDownloadedBytes.toFloat() / totalKnownBytes).coerceIn(0f, 1f)
-            activeCount > 0 -> (doneCount.toFloat() / activeCount).coerceIn(0f, 1f)
-            else -> 0f
+        get() {
+            val active = items.filter { it.status != ItemStatus.SKIPPED }
+            if (active.isEmpty()) return 0f
+            val allSizesKnown = active.all { it.totalBytes > 0L || it.status == ItemStatus.DONE }
+            if (allSizesKnown && totalKnownBytes > 0L) {
+                return (totalDownloadedBytes.toFloat() / totalKnownBytes).coerceIn(0f, 1f)
+            }
+            val sumProgress = active.sumOf { item ->
+                when {
+                    item.status == ItemStatus.DONE -> 1.0
+                    item.totalBytes > 0L && item.bytesRead > 0L ->
+                        (item.bytesRead.toDouble() / item.totalBytes).coerceIn(0.0, 1.0)
+                    else -> 0.0
+                }
+            }
+            return (sumProgress / active.size).toFloat().coerceIn(0f, 1f)
         }
 }
 
@@ -83,8 +95,8 @@ class TrackDownloader(
         .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
         .build()
 
-    private data class CachedStream(val stream: AudioStream, val expiresAtMs: Long)
-    private val resolvedCache = ConcurrentHashMap<String, CachedStream>()
+    private data class CachedStreams(val streams: List<AudioStream>, val expiresAtMs: Long)
+    private val resolvedCache = ConcurrentHashMap<String, CachedStreams>()
 
     private val _session = MutableStateFlow<DownloadSession?>(null)
     val session = _session.asStateFlow()
@@ -244,19 +256,25 @@ class TrackDownloader(
 
     fun retryFailed(videoId: String? = null) {
         val cur = _session.value ?: return
-        var anyReset = false
+        val retriedIds = mutableListOf<String>()
         val updated = cur.items.map {
             if (it.status == ItemStatus.FAILED && (videoId == null || it.videoId == videoId)) {
-                anyReset = true
-                it.copy(status = ItemStatus.QUEUED, error = null)
+                retriedIds += it.videoId
+                it.copy(status = ItemStatus.QUEUED, bytesRead = 0L, error = null)
             } else it
         }
-        if (!anyReset) return
+        if (retriedIds.isEmpty()) return
+        for (id in retriedIds) {
+            resolvedCache.remove(id)
+            offlineDir.listFiles()
+                ?.filter { it.name.startsWith("$id.") && (it.name.endsWith(".part") || it.name.endsWith(".chunks")) }
+                ?.forEach { it.delete() }
+        }
         val shouldStart = cur.phase == DownloadPhase.DONE || cur.phase == DownloadPhase.PAUSED || cur.phase == DownloadPhase.RUNNING
         if (shouldStart) {
             paused = false
             _session.value = cur.copy(phase = DownloadPhase.RUNNING, items = updated)
-            if (job?.isActive != true) launchLoop()
+            if (cur.phase != DownloadPhase.RUNNING || job?.isActive != true) launchLoop()
         } else {
             _session.value = cur.copy(items = updated)
         }
@@ -426,55 +444,94 @@ class TrackDownloader(
                     }
 
                     val t0 = System.currentTimeMillis()
-                    updateItem(item.videoId) { it.copy(status = ItemStatus.RESOLVING) }
-                    val stream = resolveBestAudio(item.videoId)
+                    updateItem(item.videoId) { it.copy(status = ItemStatus.RESOLVING, error = null) }
+                    val initialCandidates = resolveCandidateAudios(item.videoId, forceRefresh = false)
                     ensureActive()
                     val tResolved = System.currentTimeMillis()
-                    val isHls = stream.deliveryMethod == DeliveryMethod.HLS || stream.content.contains(".m3u8", ignoreCase = true)
-                    val rawSuffix = stream.format?.suffix?.takeIf { it != "m3u8" }
-                    var ext = rawSuffix ?: if (isHls) "mp3" else "m4a"
-                    var mime = stream.format?.mimeType?.takeIf { !it.contains("mpegurl", ignoreCase = true) }
-                        ?: if (ext == "mp3") "audio/mpeg" else "audio/mp4"
-                    val partFile = File(offlineDir, "${item.videoId}.$ext.part")
-                    val chunksFile = File(offlineDir, "${item.videoId}.$ext.chunks")
 
-                    if (isHls) {
-                        downloadHlsStream(
-                            videoId = item.videoId,
-                            m3u8Url = stream.content,
-                            partFile = partFile,
-                        )
-                        if (!paused) {
-                            if (AudioRemuxer.isMp4Container(partFile)) {
-                                ext = "m4a"
-                                mime = "audio/mp4"
+                    suspend fun attemptDownload(stream: AudioStream, allowChunked: Boolean): Triple<String, String, File> {
+                        val isHls = stream.deliveryMethod == DeliveryMethod.HLS || stream.content.contains(".m3u8", ignoreCase = true)
+                        val rawSuffix = stream.format?.suffix?.takeIf { it != "m3u8" }
+                        var ext = rawSuffix ?: if (isHls) "mp3" else "m4a"
+                        var mime = stream.format?.mimeType?.takeIf { !it.contains("mpegurl", ignoreCase = true) }
+                            ?: if (ext == "mp3") "audio/mpeg" else "audio/mp4"
+                        val partFile = File(offlineDir, "${item.videoId}.$ext.part")
+                        val chunksFile = File(offlineDir, "${item.videoId}.$ext.chunks")
+                        try {
+                            if (isHls) {
+                                downloadHlsStream(
+                                    videoId = item.videoId,
+                                    m3u8Url = stream.content,
+                                    partFile = partFile,
+                                )
+                                if (!paused) {
+                                    if (AudioRemuxer.isMp4Container(partFile)) {
+                                        ext = "m4a"
+                                        mime = "audio/mp4"
+                                    }
+                                    AudioRemuxer.ensureSeekableIfFragmented(partFile)
+                                }
+                            } else {
+                                var contentLen = if (allowChunked) (stream.itagItem?.contentLength ?: 0L) else 0L
+                                if (allowChunked && contentLen <= 0L) {
+                                    contentLen = probeContentLength(stream.content)
+                                }
+
+                                if (allowChunked && contentLen > 0L) {
+                                    downloadChunked(
+                                        videoId = item.videoId,
+                                        url = stream.content,
+                                        contentLen = contentLen,
+                                        partFile = partFile,
+                                        chunksFile = chunksFile,
+                                    )
+                                } else {
+                                    downloadSingleStream(
+                                        videoId = item.videoId,
+                                        url = stream.content,
+                                        partFile = partFile,
+                                    )
+                                }
                             }
-                            AudioRemuxer.ensureSeekableIfFragmented(partFile)
-                        }
-                    } else {
-                        var contentLen = stream.itagItem?.contentLength ?: 0L
-                        if (contentLen <= 0L) {
-                            contentLen = probeContentLength(stream.content)
-                        }
-
-                        if (contentLen > 0L) {
-                            downloadChunked(
-                                videoId = item.videoId,
-                                url = stream.content,
-                                contentLen = contentLen,
-                                partFile = partFile,
-                                chunksFile = chunksFile,
-                            )
-                        } else {
-                            downloadSingleStream(
-                                videoId = item.videoId,
-                                url = stream.content,
-                                partFile = partFile,
-                            )
+                            if (!paused) chunksFile.delete()
+                            return Triple(ext, mime, partFile)
+                        } catch (e: Exception) {
+                            if (!paused && e !is kotlinx.coroutines.CancellationException) {
+                                chunksFile.delete()
+                                partFile.delete()
+                            }
+                            throw e
                         }
                     }
+
+                    val (ext, mime, partFile) = try {
+                        attemptDownload(initialCandidates.first(), allowChunked = true)
+                    } catch (firstErr: Exception) {
+                        if (paused || firstErr is kotlinx.coroutines.CancellationException || firstErr is DataLimitExceededException) {
+                            throw firstErr
+                        }
+                        Log.w("PlaiT-DL", "${item.videoId}: primary attempt failed (${firstErr.message}), refreshing stream & falling back")
+                        resolvedCache.remove(item.videoId)
+                        updateItem(item.videoId) { it.copy(status = ItemStatus.RESOLVING, bytesRead = 0L) }
+                        val freshCandidates = resolveCandidateAudios(item.videoId, forceRefresh = true)
+                        ensureActive()
+                        var lastErr: Exception = firstErr
+                        var succeeded: Triple<String, String, File>? = null
+                        val fallbacks = freshCandidates.take(3)
+                        for (cand in fallbacks) {
+                            if (paused) break
+                            try {
+                                succeeded = attemptDownload(cand, allowChunked = false)
+                                break
+                            } catch (e: Exception) {
+                                if (paused || e is kotlinx.coroutines.CancellationException || e is DataLimitExceededException) throw e
+                                Log.w("PlaiT-DL", "${item.videoId}: fallback stream (${cand.format?.suffix}/${cand.averageBitrate}k) failed: ${e.message}")
+                                lastErr = e
+                            }
+                        }
+                        succeeded ?: throw lastErr
+                    }
                     if (paused) return@launch
-                    chunksFile.delete()
                     runCatching { ThumbCache.downloadAndCache(context, client, item.thumbnailUrl) }
                     val (storedPath, size) = commitToStorage(item, ext, mime, partFile)
                     val dlMs = (System.currentTimeMillis() - tResolved).coerceAtLeast(1L)
@@ -495,6 +552,8 @@ class TrackDownloader(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    resolvedCache.remove(item.videoId)
+                    Log.w("PlaiT-DL", "${item.videoId} (${item.title}) failed: ${e.message}", e)
                     updateItem(item.videoId) {
                         it.copy(status = ItemStatus.FAILED, error = e.message ?: "Download failed")
                     }
@@ -874,10 +933,15 @@ class TrackDownloader(
         }
     }
 
-    private fun resolveBestAudio(videoId: String): AudioStream {
+    private fun resolveBestAudio(videoId: String, forceRefresh: Boolean = false): AudioStream =
+        resolveCandidateAudios(videoId, forceRefresh).first()
+
+    private fun resolveCandidateAudios(videoId: String, forceRefresh: Boolean = false): List<AudioStream> {
         val now = System.currentTimeMillis()
-        resolvedCache[videoId]?.let { cached ->
-            if (now < cached.expiresAtMs) return cached.stream
+        if (!forceRefresh) {
+            resolvedCache[videoId]?.let { cached ->
+                if (now < cached.expiresAtMs && cached.streams.isNotEmpty()) return cached.streams
+            }
         }
         val isSc = SourceIds.isSoundCloudId(videoId)
         val extractor = if (isSc) {
@@ -886,22 +950,27 @@ class TrackDownloader(
             ServiceList.YouTube.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
         }
         extractor.fetchPage()
-        val best = extractor.audioStreams
+        val progressive = extractor.audioStreams
             .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+        val preferred = progressive
             .filter { s ->
                 val suf = s.format?.suffix
                 if (isSc) suf == "mp3" || suf == "m4a" || suf == "ogg" || suf == "opus" else suf == "m4a" || suf == "webm"
             }
-            .maxByOrNull { it.averageBitrate }
-            ?: extractor.audioStreams.firstOrNull { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
-            ?: if (isSc) {
-                extractor.audioStreams.filter { it.isUrl }.maxByOrNull { it.averageBitrate }
-                    ?: extractor.audioStreams.firstOrNull { it.isUrl }
-            } else {
-                null
-            }
-            ?: throw IOException("No downloadable audio stream for $videoId")
-        resolvedCache[videoId] = CachedStream(best, now + 45L * 60L * 1000L)
-        return best
+            .sortedByDescending { it.averageBitrate }
+        val otherProgressive = progressive
+            .filter { it !in preferred }
+            .sortedByDescending { it.averageBitrate }
+        val scFallback = if (isSc) {
+            extractor.audioStreams
+                .filter { it.isUrl && it !in preferred && it !in otherProgressive }
+                .sortedByDescending { it.averageBitrate }
+        } else {
+            emptyList()
+        }
+        val candidates = (preferred + otherProgressive + scFallback).distinctBy { it.content }
+        if (candidates.isEmpty()) throw IOException("No downloadable audio stream for $videoId")
+        resolvedCache[videoId] = CachedStreams(candidates, now + 45L * 60L * 1000L)
+        return candidates
     }
 }
