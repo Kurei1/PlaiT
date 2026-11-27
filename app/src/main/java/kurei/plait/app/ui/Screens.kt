@@ -4730,18 +4730,21 @@ fun MobileDataLimitDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(tr("Show data consumption", "Afficher la consommation", "إظهار استهلاك البيانات"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Switch(showConsumption, { vm.settings.setShowConsumption(it) })
                 }
                 Surface(
                     onClick = { showDataSaverSettings = true },
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -4761,10 +4764,14 @@ fun MobileDataLimitDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        Spacer(Modifier.width(8.dp))
                         Switch(dsEnabled, { vm.settings.setDataSaverEnabled(it) })
                     }
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(tr("Enable data limiter", "Activer le limiteur de données", "تفعيل محدد البيانات"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Switch(enabled, { vm.settings.setDataLimitEnabled(it) })
                 }
@@ -4833,9 +4840,17 @@ fun MobileDataLimitDialog(
                     }
                 }
                 if (showConsumption || enabled) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Text(
-                            tr("Consumed: ${fmtData(usedBytes)}", "Consommé : ${fmtData(usedBytes)}", "المستهلك: ${fmtData(usedBytes)}"),
+                            tr(
+                                "Consumed: ${fmtData(usedBytes)}",
+                                "Consommé : ${fmtData(usedBytes)}",
+                                "المستهلك: \u2066${fmtData(usedBytes)}\u2069",
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
