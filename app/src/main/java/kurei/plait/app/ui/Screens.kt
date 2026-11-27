@@ -4007,20 +4007,27 @@ private fun SettingsPage(
             }
         }
 
-        // 4c. Downloads (Search download destination + prompt preference)
+        // 5. Downloads (Download folder + Search save destination + prompt preference)
         val dlSaveMode by vm.settings.downloadSaveMode.collectAsState()
         val dlTargetPlId by vm.settings.downloadTargetPlaylistId.collectAsState()
         val dontAskDlDest by vm.settings.dontAskDownloadDest.collectAsState()
         val settingsPlaylists by vm.playlists.collectAsState()
+        val dlFolderUri by vm.settings.downloadFolderUri.collectAsState()
+        val dlFolderLabel by vm.settings.downloadFolderLabel.collectAsState()
+        val (dlFreeBytes, _) = remember(dlFolderUri) { vm.settings.storageStats() }
+        val pickSettingsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) vm.settings.setDownloadFolder(uri)
+        }
+        val displayFolder = localizedFolderLabel(dlFolderUri, dlFolderLabel)
+        val freeStr = tr("${fmtGbOrMb(dlFreeBytes)} free", "${fmtGbOrMb(dlFreeBytes)} libre", "${fmtGbOrMb(dlFreeBytes)} متاح")
         var showDownloadsSettings by remember { mutableStateOf(false) }
         val dlModeSummary = when (dlSaveMode) {
             kurei.plait.app.data.DownloadSaveMode.DOWNLOADS_PLAYLIST ->
-                tr("Save to \"Downloads\" playlist", "Enregistrer dans « Downloads »", "الحفظ في قائمة \"Downloads\"")
+                tr("Downloads playlist", "Playlist Downloads", "قائمة Downloads")
             kurei.plait.app.data.DownloadSaveMode.CHANNEL_PLAYLIST ->
-                tr("Create a playlist per channel", "Créer une playlist par chaîne", "إنشاء قائمة لكل قناة")
+                tr("Channel playlist", "Playlist par chaîne", "قائمة لكل قناة")
             kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST -> {
-                val plName = settingsPlaylists.firstOrNull { it.playlist.playlistId == dlTargetPlId }?.playlist?.title ?: "Downloads"
-                tr("Save to \"$plName\"", "Enregistrer dans « $plName »", "الحفظ في \"$plName\"")
+                settingsPlaylists.firstOrNull { it.playlist.playlistId == dlTargetPlId }?.playlist?.title ?: "Downloads"
             }
         }
         Surface(
@@ -4034,9 +4041,11 @@ private fun SettingsPage(
                 Column(Modifier.weight(1f)) {
                     Text(tr("Downloads", "Téléchargements", "التنزيلات"), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        dlModeSummary,
+                        "$displayFolder · $dlModeSummary",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -4051,6 +4060,45 @@ private fun SettingsPage(
                 initialPlaylistId = dlTargetPlId,
                 initialDontAsk = dontAskDlDest,
                 confirmLabel = tr("Save", "Enregistrer", "حفظ"),
+                headerContent = {
+                    Surface(
+                        onClick = { pickSettingsFolder.launch(null) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Default.Folder, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    tr("Download folder", "Dossier de téléchargement", "مجلد التنزيل"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    "$displayFolder · $freeStr",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (dlFolderUri != null) {
+                                TextButton(
+                                    onClick = { vm.settings.setDownloadFolder(null) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(tr("Default", "Par défaut", "الافتراضي"), style = MaterialTheme.typography.labelMedium)
+                                }
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                },
                 onConfirm = { chosenMode, chosenPlId, dontAsk ->
                     vm.settings.setDownloadSaveMode(chosenMode)
                     vm.settings.setDownloadTargetPlaylistId(chosenPlId)
@@ -4059,43 +4107,6 @@ private fun SettingsPage(
                 },
                 onDismiss = { showDownloadsSettings = false },
             )
-        }
-
-        // 5. Download folder
-        val dlFolderUri by vm.settings.downloadFolderUri.collectAsState()
-        val dlFolderLabel by vm.settings.downloadFolderLabel.collectAsState()
-        val (dlFreeBytes, _) = remember(dlFolderUri) { vm.settings.storageStats() }
-        val pickSettingsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) vm.settings.setDownloadFolder(uri)
-        }
-        Surface(
-            onClick = { pickSettingsFolder.launch(null) },
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-        ) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Folder, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(14.dp))
-                val displayFolder = localizedFolderLabel(dlFolderUri, dlFolderLabel)
-                val freeStr = tr("${fmtGbOrMb(dlFreeBytes)} free", "${fmtGbOrMb(dlFreeBytes)} libre", "${fmtGbOrMb(dlFreeBytes)} متاح")
-                Column(Modifier.weight(1f)) {
-                    Text(tr("Download folder", "Dossier de téléchargement", "مجلد التنزيل"), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "$displayFolder · $freeStr",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (dlFolderUri != null) {
-                    TextButton(onClick = { vm.settings.setDownloadFolder(null) }) {
-                        Text(tr("Default", "Par défaut", "الافتراضي"))
-                    }
-                } else {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
         }
 
         // 4. Mobile data usage (Limiter + Data Saver inside)

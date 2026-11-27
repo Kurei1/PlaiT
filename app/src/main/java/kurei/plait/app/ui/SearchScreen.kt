@@ -2501,6 +2501,7 @@ internal fun DownloadDestinationDialog(
     initialPlaylistId: String?,
     initialDontAsk: Boolean,
     confirmLabel: String,
+    headerContent: (@Composable () -> Unit)? = null,
     onConfirm: (kurei.plait.app.data.DownloadSaveMode, String?, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -2540,6 +2541,13 @@ internal fun DownloadDestinationDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (headerContent != null) {
+                    headerContent()
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                }
                 // Option 1: Downloads playlist
                 Surface(
                     onClick = { mode = kurei.plait.app.data.DownloadSaveMode.DOWNLOADS_PLAYLIST },

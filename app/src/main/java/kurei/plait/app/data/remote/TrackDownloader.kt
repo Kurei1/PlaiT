@@ -256,6 +256,12 @@ class TrackDownloader(
 
     fun prepare(title: String, tracks: List<TrackEntity>) {
         if (tracks.isEmpty()) return
+        val cur = _session.value
+        if (cur != null && cur.phase != DownloadPhase.DONE) {
+            // Active queue already exists (RUNNING / PAUSED / READY) -> append to it instead of stopping it!
+            enqueueTracks(title, tracks, openDialog = true)
+            return
+        }
         job?.cancel()
         sizeJob?.cancel()
         paused = false
@@ -444,11 +450,20 @@ class TrackDownloader(
         }
         val nextItems = updatedExisting + toAdd
         val nextPhase = if (cur.phase == DownloadPhase.DONE) DownloadPhase.READY else cur.phase
+        val nextTitle = if (toAdd.isNotEmpty() && cur.title != title && !cur.title.contains(title)) {
+            "${cur.title} + $title"
+        } else {
+            cur.title
+        }
         _session.value = cur.copy(
+            title = nextTitle,
             phase = nextPhase,
             items = nextItems,
             minimized = if (openDialog) false else cur.minimized,
         )
+        if (nextPhase == DownloadPhase.RUNNING && job?.isActive != true) {
+            launchLoop()
+        }
         if (nextPhase != DownloadPhase.RUNNING) {
             val needSizes = toAdd.filter { it.totalBytes <= 0L }
             if (needSizes.isNotEmpty()) {
