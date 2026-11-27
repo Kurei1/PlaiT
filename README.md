@@ -10,10 +10,11 @@
 **Local YouTube & SoundCloud Playlist Organizer & Audio Player for Android**
 
 [![Platform](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Kurei1/PlaiT/releases)
-[![GitHub Downloads](https://img.shields.io/github/downloads/Kurei1/PlaiT/total?style=for-the-badge&logo=github&color=10B981&label=Downloads)](https://github.com/Kurei1/PlaiT/releases)
-[![GitHub Stars](https://img.shields.io/github/stars/Kurei1/PlaiT?style=for-the-badge&logo=github&color=F59E0B&label=Stars)](https://github.com/Kurei1/PlaiT/stargazers)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
+<br />
+[![GitHub Downloads](https://img.shields.io/github/downloads/Kurei1/PlaiT/total?style=for-the-badge&logo=github&color=10B981&label=Downloads)](https://github.com/Kurei1/PlaiT/releases)
+[![GitHub Stars](https://img.shields.io/github/stars/Kurei1/PlaiT?style=for-the-badge&logo=github&color=F59E0B&label=Stars)](https://github.com/Kurei1/PlaiT/stargazers)
 [![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/kurei1)
 
 [Project Page & Reviews](https://kurei.kureiuser.workers.dev/) · [Download Latest Release](https://github.com/Kurei1/PlaiT/releases/latest) · [Report a Bug](https://github.com/Kurei1/PlaiT/issues)

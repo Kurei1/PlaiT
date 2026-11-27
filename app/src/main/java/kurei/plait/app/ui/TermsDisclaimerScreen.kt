@@ -23,11 +23,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Locale
 
 object TermsStore {
     private const val PREFS_NAME = "plait_terms_prefs"
     private const val KEY_ACCEPTED = "terms_accepted_v1"
+    private const val KEY_MEMBER_REGISTERED = "member_registered_v1"
 
     fun isAccepted(context: Context): Boolean =
         context.applicationContext
@@ -40,6 +43,75 @@ object TermsStore {
             .edit()
             .putBoolean(KEY_ACCEPTED, true)
             .apply()
+    }
+
+    /**
+     * Registers this install once in Supabase `app_members` (keyed by app_id + SHA-256 of public IP)
+     * strictly after the user accepts the Terms of Use. Retries on next launch if offline.
+     */
+    suspend fun registerMemberIfNeeded(context: Context) {
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_ACCEPTED, false)) return
+        if (prefs.getBoolean(KEY_MEMBER_REGISTERED, false)) return
+
+        val supaUrl = kurei.plait.app.BuildConfig.SUPABASE_URL.trim().trimEnd('/')
+        val supaKey = kurei.plait.app.BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
+        if (supaUrl.isBlank() || supaKey.isBlank()) return
+
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val client = kurei.plait.app.data.remote.PlaitNetwork.client.newBuilder()
+                    .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+
+                val ipEndpoints = listOf(
+                    "https://api.ipify.org",
+                    "https://icanhazip.com",
+                    "https://checkip.amazonaws.com",
+                )
+                var publicIp: String? = null
+                for (ep in ipEndpoints) {
+                    val fetched = runCatching {
+                        val req = okhttp3.Request.Builder().url(ep).get().build()
+                        client.newCall(req).execute().use { resp ->
+                            if (resp.isSuccessful) resp.body?.string()?.trim() else null
+                        }
+                    }.getOrNull()
+                    if (!fetched.isNullOrBlank() && fetched.length in 7..45 && !fetched.contains('<')) {
+                        publicIp = fetched
+                        break
+                    }
+                }
+                val ip = publicIp ?: return@runCatching
+
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest("plait-member-v1:$ip".toByteArray(Charsets.UTF_8))
+                val ipHash = digest.joinToString("") { "%02x".format(it) }
+
+                val bodyJson = org.json.JSONObject()
+                    .put("app_id", kurei.plait.app.data.feedback.FeedbackServerChecker.APP_ID)
+                    .put("ip_hash", ipHash)
+                    .put("first_seen_at", System.currentTimeMillis())
+                    .toString()
+
+                val mediaType = "application/json; charset=utf-8".toMediaType()
+                val postReq = okhttp3.Request.Builder()
+                    .url("$supaUrl/rest/v1/app_members?on_conflict=app_id,ip_hash")
+                    .post(bodyJson.toRequestBody(mediaType))
+                    .header("apikey", supaKey)
+                    .header("Authorization", "Bearer $supaKey")
+                    .header("Prefer", "resolution=ignore-duplicates,return=minimal")
+                    .build()
+
+                client.newCall(postReq).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        prefs.edit().putBoolean(KEY_MEMBER_REGISTERED, true).apply()
+                    }
+                }
+            }
+        }
     }
 }
 

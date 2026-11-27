@@ -89,6 +89,9 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
+                LaunchedEffect(termsAccepted) {
+                    if (termsAccepted) TermsStore.registerMemberIfNeeded(this@MainActivity)
+                }
 
                 val snackbar = remember { SnackbarHostState() }
                 LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
