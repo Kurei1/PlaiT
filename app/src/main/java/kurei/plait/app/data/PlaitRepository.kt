@@ -202,7 +202,7 @@ class PlaitRepository(private val db: PlaitDatabase, private val fetcher: Playli
                             playlistId = starterPlaylistId,
                             videoId = starterVideoId,
                             title = "الحمد لله",
-                            channel = "MOUAADH",
+                            channel = "",
                             durationSeconds = 0,
                             thumbnailUrl = "https://i.ytimg.com/vi/$starterVideoId/hqdefault.jpg",
                         )
@@ -225,7 +225,7 @@ class PlaitRepository(private val db: PlaitDatabase, private val fetcher: Playli
                         listOf(
                             existing.copy(
                                 title = remote.title.ifBlank { existing.title },
-                                channel = remote.channel.ifBlank { existing.channel },
+                                channel = "",
                                 durationSeconds = if (remote.durationSeconds > 0) remote.durationSeconds else existing.durationSeconds,
                                 thumbnailUrl = remote.thumbnailUrl ?: existing.thumbnailUrl,
                             )
