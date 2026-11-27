@@ -2571,8 +2571,21 @@ fun VideoItemScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(tr("Play", "Lire", "تشغيل"))
                 }
-                FilledTonalIconButton({ vm.prepareDownloadSingleVideo(track) }) {
-                    Icon(Icons.Default.Download, tr("Download", "Télécharger", "تنزيل"))
+                val downloadedIds by vm.downloadedVideoIds.collectAsState()
+                val isTrackDownloaded = track.videoId in downloadedIds
+                FilledTonalIconButton(
+                    onClick = { if (!isTrackDownloaded) vm.prepareDownloadSingleVideo(track) },
+                    enabled = !isTrackDownloaded,
+                ) {
+                    if (isTrackDownloaded) {
+                        Icon(
+                            Icons.Default.DownloadDone,
+                            tr("Downloaded", "Téléchargé", "تم التنزيل"),
+                            tint = Color(0xFF4ADE80),
+                        )
+                    } else {
+                        Icon(Icons.Default.Download, tr("Download", "Télécharger", "تنزيل"))
+                    }
                 }
                 FilledTonalIconButton({ showAddDialog = true }) {
                     Icon(Icons.AutoMirrored.Filled.PlaylistAdd, tr("Add to playlist", "Ajouter à une playlist", "إضافة إلى قائمة تشغيل"))
@@ -3992,6 +4005,60 @@ private fun SettingsPage(
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+
+        // 4c. Downloads (Search download destination + prompt preference)
+        val dlSaveMode by vm.settings.downloadSaveMode.collectAsState()
+        val dlTargetPlId by vm.settings.downloadTargetPlaylistId.collectAsState()
+        val dontAskDlDest by vm.settings.dontAskDownloadDest.collectAsState()
+        val settingsPlaylists by vm.playlists.collectAsState()
+        var showDownloadsSettings by remember { mutableStateOf(false) }
+        val dlModeSummary = when (dlSaveMode) {
+            kurei.plait.app.data.DownloadSaveMode.DOWNLOADS_PLAYLIST ->
+                tr("Save to \"Downloads\" playlist", "Enregistrer dans « Downloads »", "الحفظ في قائمة \"Downloads\"")
+            kurei.plait.app.data.DownloadSaveMode.CHANNEL_PLAYLIST ->
+                tr("Create a playlist per channel", "Créer une playlist par chaîne", "إنشاء قائمة لكل قناة")
+            kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST -> {
+                val plName = settingsPlaylists.firstOrNull { it.playlist.playlistId == dlTargetPlId }?.playlist?.title ?: "Downloads"
+                tr("Save to \"$plName\"", "Enregistrer dans « $plName »", "الحفظ في \"$plName\"")
+            }
+        }
+        Surface(
+            onClick = { showDownloadsSettings = true },
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Download, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Downloads", "Téléchargements", "التنزيلات"), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        dlModeSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (showDownloadsSettings) {
+            DownloadDestinationDialog(
+                title = tr("Downloads", "Téléchargements", "التنزيلات"),
+                channelName = null,
+                playlists = settingsPlaylists,
+                initialMode = dlSaveMode,
+                initialPlaylistId = dlTargetPlId,
+                initialDontAsk = dontAskDlDest,
+                confirmLabel = tr("Save", "Enregistrer", "حفظ"),
+                onConfirm = { chosenMode, chosenPlId, dontAsk ->
+                    vm.settings.setDownloadSaveMode(chosenMode)
+                    vm.settings.setDownloadTargetPlaylistId(chosenPlId)
+                    vm.settings.setDontAskDownloadDest(dontAsk)
+                    showDownloadsSettings = false
+                },
+                onDismiss = { showDownloadsSettings = false },
+            )
         }
 
         // 5. Download folder

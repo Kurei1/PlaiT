@@ -1,4 +1,4 @@
-package kurei.plait.app.ui
+﻿package kurei.plait.app.ui
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -183,6 +183,31 @@ fun SearchContentPage(
     val blurredIds by vm.blurredVideoIds.collectAsState()
     val blurPct by vm.settings.blurPercent.collectAsState()
     val isOnline by vm.settings.isOnline.collectAsState()
+    val downloadedIds by vm.downloadedVideoIds.collectAsState()
+    val downloadSession by vm.downloader.session.collectAsState()
+    val activeDownloadIds = remember(downloadSession) {
+        downloadSession?.items
+            ?.filter {
+                it.status == kurei.plait.app.data.remote.ItemStatus.QUEUED ||
+                    it.status == kurei.plait.app.data.remote.ItemStatus.RESOLVING ||
+                    it.status == kurei.plait.app.data.remote.ItemStatus.DOWNLOADING
+            }
+            ?.map { it.videoId }
+            ?.toSet()
+            ?: emptySet()
+    }
+    val dontAskDownloadDest by vm.settings.dontAskDownloadDest.collectAsState()
+    val allPlaylists by vm.playlists.collectAsState()
+    var downloadPromptItem by remember { mutableStateOf<SearchAudioResult?>(null) }
+
+    fun requestDownload(item: SearchAudioResult) {
+        if (item.videoId in downloadedIds || item.videoId in activeDownloadIds) return
+        if (dontAskDownloadDest) {
+            vm.downloadOnlineAudio(item)
+        } else {
+            downloadPromptItem = item
+        }
+    }
 
     val focusRequester = remember { FocusRequester() }
 
@@ -253,6 +278,8 @@ fun SearchContentPage(
             playerState = playerState,
             blurredIds = blurredIds,
             blurPct = blurPct,
+            downloadedIds = downloadedIds,
+            activeDownloadIds = activeDownloadIds,
             onBack = { vm.closeCreatorProfile() },
             onLoadMore = { vm.loadMoreCreatorUploads() },
             onToggleFollow = {
@@ -279,7 +306,7 @@ fun SearchContentPage(
             onClearChannelSearch = { vm.clearCreatorSearch() },
             onPlay = { item, list -> vm.playOnlineAudio(item, list) },
             onAddToPlaylist = { addToPlaylistItem = it },
-            onDownload = { vm.downloadOnlineAudio(it) },
+            onDownload = { requestDownload(it) },
             modifier = modifier,
         )
     } else if (showListeningHistory) {
@@ -722,7 +749,9 @@ fun SearchContentPage(
                                 onToggleVisited = { vm.searchStore.toggleVisited(item.videoId) },
                                 onPlay = { vm.playOnlineAudio(item, latestFeed) },
                                 onAddToPlaylist = { addToPlaylistItem = item },
-                                onDownload = { vm.downloadOnlineAudio(item) },
+                                isDownloaded = item.videoId in downloadedIds,
+                                isDownloading = item.videoId in activeDownloadIds,
+                                onDownload = { requestDownload(item) },
                                 onToggleFollow = {
                                     if (item.channel.isNotBlank()) {
                                         vm.toggleFollowCreator(item.channel, item.channelUrl, item.source)
@@ -1014,7 +1043,9 @@ fun SearchContentPage(
                                         isFollowed = followed.any { it.name.equals(item.channel, ignoreCase = true) },
                                         onPlay = { vm.playOnlineAudio(item, audioResults) },
                                         onAddToPlaylist = { addToPlaylistItem = item },
-                                        onDownload = { vm.downloadOnlineAudio(item) },
+                                        isDownloaded = item.videoId in downloadedIds,
+                                        isDownloading = item.videoId in activeDownloadIds,
+                                        onDownload = { requestDownload(item) },
                                         onToggleFollow = {
                                             if (item.channel.isNotBlank()) {
                                                 vm.toggleFollowCreator(item.channel, item.channelUrl, item.source)
@@ -1040,7 +1071,9 @@ fun SearchContentPage(
                                     isFollowed = followed.any { it.name.equals(item.channel, ignoreCase = true) },
                                     onPlay = { vm.playOnlineAudio(item, audioResults) },
                                     onAddToPlaylist = { addToPlaylistItem = item },
-                                    onDownload = { vm.downloadOnlineAudio(item) },
+                                    isDownloaded = item.videoId in downloadedIds,
+                                    isDownloading = item.videoId in activeDownloadIds,
+                                    onDownload = { requestDownload(item) },
                                     onToggleFollow = {
                                         if (item.channel.isNotBlank()) {
                                             vm.toggleFollowCreator(item.channel, item.channelUrl, item.source)
@@ -1092,6 +1125,29 @@ fun SearchContentPage(
                 }
             }
         }
+    }
+
+    // Where-to-save dialog when downloading from Search
+    downloadPromptItem?.let { dlItem ->
+        DownloadDestinationDialog(
+            title = tr("Save download to…", "Enregistrer dans…", "حفظ التنزيل في…"),
+            channelName = dlItem.channel,
+            playlists = allPlaylists,
+            initialMode = vm.settings.downloadSaveMode.collectAsState().value,
+            initialPlaylistId = vm.settings.downloadTargetPlaylistId.collectAsState().value,
+            initialDontAsk = dontAskDownloadDest,
+            confirmLabel = tr("Download", "Télécharger", "تنزيل"),
+            onConfirm = { chosenMode, chosenPlId, dontAsk ->
+                vm.settings.setDownloadSaveMode(chosenMode)
+                if (chosenMode == kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST) {
+                    vm.settings.setDownloadTargetPlaylistId(chosenPlId)
+                }
+                vm.settings.setDontAskDownloadDest(dontAsk)
+                downloadPromptItem = null
+                vm.downloadOnlineAudio(dlItem, chosenMode, chosenPlId)
+            },
+            onDismiss = { downloadPromptItem = null },
+        )
     }
 
     // Manage Followed Channels Bottom Sheet
@@ -1440,6 +1496,8 @@ private fun AudioResultCard(
     onToggleVisited: (() -> Unit)? = null,
     onPlay: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    isDownloaded: Boolean = false,
+    isDownloading: Boolean = false,
     onDownload: () -> Unit,
     onToggleFollow: () -> Unit,
 ) {
@@ -1534,12 +1592,25 @@ private fun AudioResultCard(
                     modifier = Modifier.size(19.dp),
                 )
             }
-            IconButton(onClick = onDownload, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    Icons.Default.Download,
-                    tr("Download", "Télécharger", "تنزيل"),
-                    modifier = Modifier.size(19.dp),
-                )
+            IconButton(
+                onClick = onDownload,
+                enabled = !isDownloaded && !isDownloading,
+                modifier = Modifier.size(32.dp),
+            ) {
+                when {
+                    isDownloading -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    isDownloaded -> Icon(
+                        Icons.Default.DownloadDone,
+                        tr("Downloaded", "Téléchargé", "تم التنزيل"),
+                        tint = Color(0xFF4ADE80),
+                        modifier = Modifier.size(19.dp),
+                    )
+                    else -> Icon(
+                        Icons.Default.Download,
+                        tr("Download", "Télécharger", "تنزيل"),
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
         }
     }
@@ -1728,6 +1799,8 @@ private fun CreatorProfileView(
     playerState: PlayerUiState?,
     blurredIds: Set<String>,
     blurPct: Int,
+    downloadedIds: Set<String> = emptySet(),
+    activeDownloadIds: Set<String> = emptySet(),
     onBack: () -> Unit,
     onLoadMore: () -> Unit,
     onToggleFollow: () -> Unit,
@@ -2189,12 +2262,27 @@ private fun CreatorProfileView(
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
-                            IconButton(onClick = { onDownload(item) }, modifier = Modifier.size(32.dp)) {
-                                Icon(
-                                    Icons.Default.Download,
-                                    tr("Download", "Télécharger", "تنزيل"),
-                                    modifier = Modifier.size(18.dp),
-                                )
+                            val isDlDone = item.videoId in downloadedIds
+                            val isDlActive = item.videoId in activeDownloadIds
+                            IconButton(
+                                onClick = { onDownload(item) },
+                                enabled = !isDlDone && !isDlActive,
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                when {
+                                    isDlActive -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    isDlDone -> Icon(
+                                        Icons.Default.DownloadDone,
+                                        tr("Downloaded", "Téléchargé", "تم التنزيل"),
+                                        tint = Color(0xFF4ADE80),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    else -> Icon(
+                                        Icons.Default.Download,
+                                        tr("Download", "Télécharger", "تنزيل"),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -2402,6 +2490,259 @@ private fun ListeningHistoryView(
             }
         }
     }
+}
+
+@Composable
+internal fun DownloadDestinationDialog(
+    title: String,
+    channelName: String? = null,
+    playlists: List<kurei.plait.app.data.local.PlaylistSummary>,
+    initialMode: kurei.plait.app.data.DownloadSaveMode,
+    initialPlaylistId: String?,
+    initialDontAsk: Boolean,
+    confirmLabel: String,
+    onConfirm: (kurei.plait.app.data.DownloadSaveMode, String?, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var mode by remember(initialMode) { mutableStateOf(initialMode) }
+    val selectablePlaylists = remember(playlists) {
+        playlists.filter { it.playlist.playlistId != kurei.plait.app.data.PlaitRepository.FAVOURITES_PLAYLIST_ID }
+    }
+    var selectedPlId by remember(initialPlaylistId, selectablePlaylists) {
+        mutableStateOf(
+            initialPlaylistId?.takeIf { id -> selectablePlaylists.any { it.playlist.playlistId == id } }
+                ?: selectablePlaylists.firstOrNull()?.playlist?.playlistId
+        )
+    }
+    var dontAsk by remember(initialDontAsk) { mutableStateOf(initialDontAsk) }
+
+    val channelDesc = if (!channelName.isNullOrBlank()) {
+        tr(
+            "Save to \"$channelName\" playlist (auto-created per channel)",
+            "Enregistrer dans la playlist « $channelName » (créée par chaîne)",
+            "حفظ في قائمة \"$channelName\" (تُنشأ تلقائياً لكل قناة)",
+        )
+    } else {
+        tr(
+            "Create a playlist with each channel's name (Search downloads)",
+            "Créer une playlist au nom de chaque chaîne (depuis Recherche)",
+            "إنشاء قائمة باسم كل قناة وحفظ مقاطعها فيها (من البحث)",
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Option 1: Downloads playlist
+                Surface(
+                    onClick = { mode = kurei.plait.app.data.DownloadSaveMode.DOWNLOADS_PLAYLIST },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (mode == kurei.plait.app.data.DownloadSaveMode.DOWNLOADS_PLAYLIST)
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = mode == kurei.plait.app.data.DownloadSaveMode.DOWNLOADS_PLAYLIST,
+                            onClick = { mode = kurei.plait.app.data.DownloadSaveMode.DOWNLOADS_PLAYLIST },
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                tr("Downloads playlist", "Playlist Téléchargements", "قائمة التنزيلات (Downloads)"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                tr(
+                                    "Save all single downloads into a \"Downloads\" playlist",
+                                    "Enregistrer dans une playlist « Downloads »",
+                                    "حفظ جميع التنزيلات الفردية في قائمة \"Downloads\"",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // Option 2: Channel playlist
+                Surface(
+                    onClick = { mode = kurei.plait.app.data.DownloadSaveMode.CHANNEL_PLAYLIST },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (mode == kurei.plait.app.data.DownloadSaveMode.CHANNEL_PLAYLIST)
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = mode == kurei.plait.app.data.DownloadSaveMode.CHANNEL_PLAYLIST,
+                            onClick = { mode = kurei.plait.app.data.DownloadSaveMode.CHANNEL_PLAYLIST },
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                tr("Channel playlist", "Playlist par chaîne", "قائمة باسم القناة"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                channelDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // Option 3: Existing playlist
+                Surface(
+                    onClick = {
+                        if (selectablePlaylists.isNotEmpty()) {
+                            mode = kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (mode == kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST)
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(
+                                selected = mode == kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST,
+                                enabled = selectablePlaylists.isNotEmpty(),
+                                onClick = {
+                                    if (selectablePlaylists.isNotEmpty()) {
+                                        mode = kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST
+                                    }
+                                },
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    tr("Existing playlist", "Playlist existante", "قائمة تشغيل موجودة"),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    if (selectablePlaylists.isEmpty()) {
+                                        tr("No playlists yet", "Aucune playlist pour l'instant", "لا توجد قوائم تشغيل بعد")
+                                    } else {
+                                        tr(
+                                            "Pick one of your existing playlists",
+                                            "Choisir une de vos playlists",
+                                            "اختر إحدى قوائم التشغيل الموجودة",
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        if (mode == kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST && selectablePlaylists.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 160.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                selectablePlaylists.forEach { summary ->
+                                    val pl = summary.playlist
+                                    val isSel = selectedPlId == pl.playlistId
+                                    Surface(
+                                        onClick = { selectedPlId = pl.playlistId },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSel) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                        else MaterialTheme.colorScheme.surfaceContainer,
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                if (isSel) Icons.Default.CheckCircle else Icons.AutoMirrored.Filled.PlaylistAdd,
+                                                contentDescription = null,
+                                                tint = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                pl.title,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                "${summary.trackCount}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(2.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { dontAsk = !dontAsk }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = dontAsk, onCheckedChange = { dontAsk = it })
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        tr(
+                            "Don't show every time",
+                            "Ne plus demander à chaque fois",
+                            "عدم الإظهار في كل مرة",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val finalPlId = if (mode == kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST) selectedPlId else null
+                    onConfirm(mode, finalPlId, dontAsk)
+                },
+                enabled = mode != kurei.plait.app.data.DownloadSaveMode.EXISTING_PLAYLIST || selectedPlId != null,
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(tr("Cancel", "Annuler", "إلغاء"))
+            }
+        },
+    )
 }
 
 @Composable

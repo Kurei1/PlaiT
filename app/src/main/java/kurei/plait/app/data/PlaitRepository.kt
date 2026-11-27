@@ -270,6 +270,7 @@ class PlaitRepository(private val db: PlaitDatabase, private val fetcher: Playli
 
     companion object {
         const val FAVOURITES_PLAYLIST_ID = "plait_favourites"
+        const val DOWNLOADS_PLAYLIST_ID = "plait_downloads"
     }
 
     suspend fun addTracksToPlaylist(
@@ -336,6 +337,65 @@ class PlaitRepository(private val db: PlaitDatabase, private val fetcher: Playli
             }
             true
         }
+
+    /**
+     * Ensures [track] is saved in a playlist according to the user's Downloads setting
+     * (Downloads playlist, Channel-named playlist, or a chosen existing playlist) so downloaded
+     * tracks never become orphaned/invisible. Returns the destination playlist title.
+     */
+    suspend fun ensureTrackSavedForDownload(
+        track: TrackEntity,
+        mode: DownloadSaveMode,
+        existingPlaylistId: String? = null,
+    ): String {
+        val (targetId, targetTitle) = db.withTransaction {
+            val now = System.currentTimeMillis()
+            val allPlaylists = dao.getAllPlaylists()
+            when {
+                mode == DownloadSaveMode.CHANNEL_PLAYLIST && track.channel.isNotBlank() -> {
+                    val cleanChannel = track.channel.trim()
+                    val existingByName = allPlaylists.firstOrNull {
+                        it.playlistId != FAVOURITES_PLAYLIST_ID && it.title.equals(cleanChannel, ignoreCase = true)
+                    }
+                    if (existingByName != null) {
+                        existingByName.playlistId to existingByName.title
+                    } else {
+                        val newId = "local_${java.util.UUID.randomUUID()}"
+                        val order = (dao.maxPlaylistSortOrder() ?: -1) + 1
+                        dao.upsertPlaylist(PlaylistEntity(newId, cleanChannel, "", now, order))
+                        dao.insertPreset(PresetEntity(playlistId = newId, name = "Original", createdAt = now))
+                        newId to cleanChannel
+                    }
+                }
+                mode == DownloadSaveMode.EXISTING_PLAYLIST && !existingPlaylistId.isNullOrBlank() -> {
+                    val found = dao.getPlaylist(existingPlaylistId)
+                    if (found != null) {
+                        found.playlistId to found.title
+                    } else {
+                        ensureDownloadsPlaylistLocked(now)
+                    }
+                }
+                else -> ensureDownloadsPlaylistLocked(now)
+            }
+        }
+        addTrackEntityToPlaylist(targetId, track)
+        return targetTitle
+    }
+
+    private suspend fun ensureDownloadsPlaylistLocked(now: Long): Pair<String, String> {
+        val existing = dao.getPlaylist(DOWNLOADS_PLAYLIST_ID)
+            ?: dao.getAllPlaylists().firstOrNull { it.title.equals("Downloads", ignoreCase = true) }
+        if (existing != null) {
+            if (dao.getPresets(existing.playlistId).isEmpty()) {
+                dao.insertPreset(PresetEntity(playlistId = existing.playlistId, name = "Original", createdAt = now))
+            }
+            return existing.playlistId to existing.title
+        }
+        val order = (dao.maxPlaylistSortOrder() ?: -1) + 1
+        dao.upsertPlaylist(PlaylistEntity(DOWNLOADS_PLAYLIST_ID, "Downloads", "", now, order))
+        dao.insertPreset(PresetEntity(playlistId = DOWNLOADS_PLAYLIST_ID, name = "Original", createdAt = now))
+        return DOWNLOADS_PLAYLIST_ID to "Downloads"
+    }
 
     suspend fun importFolder(context: android.content.Context, treeUri: android.net.Uri): SyncResult =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

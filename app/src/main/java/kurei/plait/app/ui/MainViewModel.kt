@@ -452,8 +452,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         connection.playQueue(listOf(entry.toTrackEntity()), 0, startPositionMs = startPos)
     }
 
-    fun downloadOnlineAudio(item: kurei.plait.app.data.remote.SearchAudioResult) {
-        downloader.enqueueTracks(item.title, listOf(item.toTrackEntity()), openDialog = true)
+    fun downloadOnlineAudio(
+        item: kurei.plait.app.data.remote.SearchAudioResult,
+        mode: kurei.plait.app.data.DownloadSaveMode? = null,
+        existingPlaylistId: String? = null,
+    ) {
+        val entity = item.toTrackEntity()
+        val effectiveMode = mode ?: settings.downloadSaveMode.value
+        val targetPlId = existingPlaylistId ?: settings.downloadTargetPlaylistId.value
+        viewModelScope.launch {
+            runCatching {
+                repo.ensureTrackSavedForDownload(entity, effectiveMode, targetPlId)
+            }
+        }
+        downloader.enqueueTracks(item.title, listOf(entity), openDialog = true)
     }
 
     fun toggleFollowCreator(
@@ -1114,6 +1126,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             id = 0, playlistId = "", videoId = track.videoId, title = track.title,
             channel = track.channel, durationSeconds = track.durationSeconds, thumbnailUrl = track.thumbnailUrl,
         )
+        viewModelScope.launch {
+            runCatching {
+                if (repo.getPlaylistsForVideoId(track.videoId).isEmpty()) {
+                    repo.ensureTrackSavedForDownload(
+                        entity,
+                        kurei.plait.app.data.DownloadSaveMode.DOWNLOADS_PLAYLIST,
+                        null,
+                    )
+                }
+            }
+        }
         downloader.prepare(track.title, listOf(entity))
     }
 

@@ -61,6 +61,16 @@ enum class DataLimitAction(val id: String, val label: String) {
     }
 }
 
+enum class DownloadSaveMode(val id: String) {
+    DOWNLOADS_PLAYLIST("downloads"),
+    CHANNEL_PLAYLIST("channel"),
+    EXISTING_PLAYLIST("existing");
+
+    companion object {
+        fun from(id: String?) = entries.firstOrNull { it.id == id } ?: DOWNLOADS_PLAYLIST
+    }
+}
+
 class AppSettings(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("plait_settings", Context.MODE_PRIVATE)
@@ -415,6 +425,30 @@ class AppSettings(context: Context) {
     fun setTheme(mode: AppThemeMode) {
         _theme.value = mode
         prefs.edit().putString("theme", mode.id).apply()
+    }
+
+    private val _downloadSaveMode = MutableStateFlow(DownloadSaveMode.from(prefs.getString("download_save_mode", null)))
+    val downloadSaveMode = _downloadSaveMode.asStateFlow()
+
+    private val _downloadTargetPlaylistId = MutableStateFlow(prefs.getString("download_target_playlist_id", null))
+    val downloadTargetPlaylistId = _downloadTargetPlaylistId.asStateFlow()
+
+    private val _dontAskDownloadDest = MutableStateFlow(prefs.getBoolean("dont_ask_download_dest", false))
+    val dontAskDownloadDest = _dontAskDownloadDest.asStateFlow()
+
+    fun setDownloadSaveMode(mode: DownloadSaveMode) {
+        _downloadSaveMode.value = mode
+        prefs.edit().putString("download_save_mode", mode.id).apply()
+    }
+
+    fun setDownloadTargetPlaylistId(playlistId: String?) {
+        _downloadTargetPlaylistId.value = playlistId
+        prefs.edit().putString("download_target_playlist_id", playlistId).apply()
+    }
+
+    fun setDontAskDownloadDest(dontAsk: Boolean) {
+        _dontAskDownloadDest.value = dontAsk
+        prefs.edit().putBoolean("dont_ask_download_dest", dontAsk).apply()
     }
 
     fun setLanguage(lang: AppLanguage) {
