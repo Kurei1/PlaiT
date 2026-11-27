@@ -17,7 +17,7 @@ android {
         applicationId = "kurei.plait.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
+        versionCode = 1
         versionName = "1.0.0"
         buildConfigField("String", "SUPABASE_URL", "\"$supaUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supaPubKey\"")
