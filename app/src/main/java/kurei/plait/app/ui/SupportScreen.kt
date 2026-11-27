@@ -263,8 +263,13 @@ fun SupportPage(
             }
 
             // 2. Project Page & Reviews Card
+            val projectLangCode = when (LocalAppLanguage.current) {
+                kurei.plait.app.data.AppLanguage.AR -> "ar"
+                kurei.plait.app.data.AppLanguage.FR -> "fr"
+                else -> "en"
+            }
             Surface(
-                onClick = { openUrl("https://kurei.kureiuser.workers.dev/") },
+                onClick = { openUrl("https://kurei.kureiuser.workers.dev/project?id=plait&lang=$projectLangCode") },
                 shape = RoundedCornerShape(20.dp),
                 color = colors.surfaceContainer,
                 border = BorderStroke(1.dp, WebCyan.copy(alpha = 0.35f)),
