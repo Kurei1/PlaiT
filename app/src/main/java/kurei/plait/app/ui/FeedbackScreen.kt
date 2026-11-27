@@ -700,19 +700,34 @@ private fun NewTicketView(
             modifier = Modifier.fillMaxWidth()
         )
 
-        // Subject input
+        // Subject (or Display Name when category == REVIEW)
+        val isReview = category == TicketCategory.REVIEW
         OutlinedTextField(
             value = subject,
-            onValueChange = { if (it.length <= 120) subject = it },
+            onValueChange = { if (it.length <= (if (isReview) 40 else 120)) subject = it },
             label = {
-                Text(when (lang) { "ar" -> "الموضوع"; "fr" -> "Sujet"; else -> "Subject" })
+                Text(
+                    if (isReview) {
+                        when (lang) { "ar" -> "الاسم الظاهر"; "fr" -> "Nom affiché"; else -> "Display Name" }
+                    } else {
+                        when (lang) { "ar" -> "الموضوع"; "fr" -> "Sujet"; else -> "Subject" }
+                    }
+                )
             },
             placeholder = {
                 Text(
-                    when (lang) {
-                        "ar" -> "مثال: توقف التطبيق عند تشغيل الصوت"
-                        "fr" -> "Ex : Crash lors de la lecture audio"
-                        else -> "Short title for your ticket..."
+                    if (isReview) {
+                        when (lang) {
+                            "ar" -> "اسمك (سيظهر علناً مع تقييمك)"
+                            "fr" -> "Votre nom (affiché publiquement avec votre avis)"
+                            else -> "Your name (shown publicly with your review)"
+                        }
+                    } else {
+                        when (lang) {
+                            "ar" -> "مثال: توقف التطبيق عند تشغيل الصوت"
+                            "fr" -> "Ex : Crash lors de la lecture audio"
+                            else -> "Short title for your ticket..."
+                        }
                     },
                     fontSize = 13.sp
                 )
@@ -731,7 +746,13 @@ private fun NewTicketView(
             value = message,
             onValueChange = { message = it },
             label = {
-                Text(when (lang) { "ar" -> "اكتب رسالتك هنا..."; "fr" -> "Votre message..."; else -> "Describe your feedback..." })
+                Text(
+                    if (isReview) {
+                        when (lang) { "ar" -> "اكتب تقييمك هنا..."; "fr" -> "Écrivez votre avis..."; else -> "Write your review..." }
+                    } else {
+                        when (lang) { "ar" -> "اكتب رسالتك هنا..."; "fr" -> "Votre message..."; else -> "Describe your feedback..." }
+                    }
+                )
             },
             minLines = 4,
             maxLines = 8,
