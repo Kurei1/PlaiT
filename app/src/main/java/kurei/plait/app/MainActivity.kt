@@ -113,7 +113,15 @@ class MainActivity : ComponentActivity() {
                         SupportPromptTracker.shouldShowNow(this@MainActivity)
                     )
                 }
+                var showThreeDayWish by remember {
+                    androidx.compose.runtime.mutableStateOf(
+                        FeatureWishPromptTracker.shouldShowNow(this@MainActivity)
+                    )
+                }
                 var openFeedbackFromSupport by remember { androidx.compose.runtime.mutableStateOf(false) }
+                var feedbackInitialCategory by remember {
+                    androidx.compose.runtime.mutableStateOf<kurei.plait.app.data.feedback.TicketCategory?>(null)
+                }
 
                 val player by vm.connection.player.collectAsState()
                 val playerState = rememberPlayerUiState(player)
@@ -133,7 +141,11 @@ class MainActivity : ComponentActivity() {
                         showVolumeShortcuts -> VolumeShortcutsScreen(vm = vm, onBack = { vm.setShowVolumeShortcuts(false) })
                         openFeedbackFromSupport -> FeedbackScreen(
                             language = lang,
-                            onBack = { openFeedbackFromSupport = false },
+                            initialCategory = feedbackInitialCategory,
+                            onBack = {
+                                openFeedbackFromSupport = false
+                                feedbackInitialCategory = null
+                            },
                         )
                         showSupportPage -> SupportPage(
                             onBack = { vm.setShowSupportPage(false) },
@@ -199,6 +211,19 @@ class MainActivity : ComponentActivity() {
                             onDismiss = {
                                 SupportPromptTracker.markShownForever(this@MainActivity)
                                 showTenDaySupport = false
+                            },
+                        )
+                    } else if (showThreeDayWish) {
+                        FeatureWishThreeDayDialog(
+                            onSuggestFeature = {
+                                FeatureWishPromptTracker.markShownForever(this@MainActivity)
+                                showThreeDayWish = false
+                                feedbackInitialCategory = kurei.plait.app.data.feedback.TicketCategory.FEATURE
+                                openFeedbackFromSupport = true
+                            },
+                            onDismiss = {
+                                FeatureWishPromptTracker.markShownForever(this@MainActivity)
+                                showThreeDayWish = false
                             },
                         )
                     } else Unit

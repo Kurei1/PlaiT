@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material3.*
@@ -32,6 +33,7 @@ import androidx.core.net.toUri
 
 private val KofiCoral = Color(0xFFFF5E5B)
 private val WebCyan = Color(0xFF38BDF8)
+private val WishPurple = Color(0xFFA855F7)
 
 /**
  * Tracks first app open and shows the Support popup strictly once per lifetime
@@ -60,6 +62,90 @@ object SupportPromptTracker {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_SHOWN_FOREVER, true).apply()
     }
+}
+
+/**
+ * Tracks first app open and shows the 3-day Feature Wish popup strictly once per lifetime
+ * after the user has had PlaiT for 3 days.
+ */
+object FeatureWishPromptTracker {
+    private const val PREFS_NAME = "plait_support_prompt"
+    private const val KEY_FIRST_OPEN_MS = "first_open_ms"
+    private const val KEY_SHOWN_FOREVER = "feature_wish_prompt_shown_v1"
+    private const val THREE_DAYS_MS = 3L * 24L * 60L * 60L * 1000L
+
+    fun shouldShowNow(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_SHOWN_FOREVER, false)) return false
+        val now = System.currentTimeMillis()
+        var first = prefs.getLong(KEY_FIRST_OPEN_MS, 0L)
+        if (first <= 0L) {
+            first = now
+            prefs.edit().putLong(KEY_FIRST_OPEN_MS, first).apply()
+            return false
+        }
+        return (now - first) >= THREE_DAYS_MS
+    }
+
+    fun markShownForever(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_SHOWN_FOREVER, true).apply()
+    }
+}
+
+@Composable
+fun FeatureWishThreeDayDialog(
+    onSuggestFeature: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(WishPurple.copy(alpha = 0.20f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Color(0xFFD8B4FE), modifier = Modifier.size(26.dp))
+            }
+        },
+        title = {
+            Text(
+                tr("One quick wish?", "Une petite idée ?", "أمنية سريعة؟"),
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+        },
+        text = {
+            Text(
+                tr(
+                    "What's one thing you've wished PlaiT had? Share your idea with the developer — we read every suggestion. (This only pops up once.)",
+                    "Quelle est la fonctionnalité que vous aimeriez voir dans PlaiT ? Partagez votre idée avec le développeur — chaque suggestion est lue. (Affiché une seule fois.)",
+                    "ما الشيء الواحد الذي تمنّيت أن يتوفر في PlaiT؟ شاركنا فكرتك مباشرة — نقرأ كل اقتراح. (تظهر هذه الرسالة مرة واحدة فقط.)",
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onSuggestFeature,
+                colors = ButtonDefaults.buttonColors(containerColor = WishPurple, contentColor = Color.White),
+            ) {
+                Icon(Icons.Default.Lightbulb, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(tr("Suggest Feature", "Proposer une idée", "اقترح ميزة"), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(tr("Not now", "Pas maintenant", "ليس الآن"))
+            }
+        },
+    )
 }
 
 @Composable

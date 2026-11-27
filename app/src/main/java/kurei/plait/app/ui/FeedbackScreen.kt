@@ -70,6 +70,7 @@ private enum class FeedbackView {
 fun FeedbackScreen(
     language: AppLanguage,
     initialTicketId: String? = null,
+    initialCategory: TicketCategory? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -92,6 +93,7 @@ fun FeedbackScreen(
         mutableStateOf(
             when {
                 initialMatch != null -> FeedbackView.Chat
+                initialCategory != null -> FeedbackView.NewTicket
                 cachedInitial.isEmpty() -> FeedbackView.NewTicket
                 else -> FeedbackView.List
             }
@@ -286,6 +288,7 @@ fun FeedbackScreen(
                 NewTicketView(
                     lang = lang,
                     colors = colors,
+                    initialCategory = initialCategory,
                     onBack = {
                         if (tickets.isEmpty()) onBack() else view = FeedbackView.List
                     },
@@ -523,6 +526,7 @@ private fun TicketSummaryCard(
 private fun NewTicketView(
     lang: String,
     colors: ColorScheme,
+    initialCategory: TicketCategory? = null,
     onBack: () -> Unit,
     onCreated: (FeedbackTicket) -> Unit
 ) {
@@ -530,7 +534,7 @@ private fun NewTicketView(
     val scope = rememberCoroutineScope()
     val deviceSummary = remember { DeviceInfoHelper.currentDeviceSummary() }
 
-    var category by remember { mutableStateOf(TicketCategory.BUG) }
+    var category by remember(initialCategory) { mutableStateOf(initialCategory ?: TicketCategory.BUG) }
     var subject by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var attachmentUri by remember { mutableStateOf<Uri?>(null) }
