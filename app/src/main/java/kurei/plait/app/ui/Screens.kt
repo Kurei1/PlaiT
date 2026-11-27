@@ -368,8 +368,17 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
                     actions = {
                         IconButton({
                             selectedPlaylists = if (sel.size == playlists.size) emptySet()
-                            else playlists.map { it.playlist.playlistId }.toSet()
+                            else sel + playlists.map { it.playlist.playlistId }
                         }) { Icon(Icons.Default.SelectAll, tr("Select all", "Tout sélectionner", "تحديد الكل")) }
+                        IconButton(
+                            onClick = {
+                                vm.prepareDownloadPlaylists(sel.toList())
+                                selectedPlaylists = null
+                            },
+                            enabled = sel.isNotEmpty(),
+                        ) {
+                            Icon(Icons.Default.Download, tr("Download selected", "Télécharger la sélection", "تنزيل المحدد"))
+                        }
                         IconButton({ confirmMultiDelete = true }, enabled = sel.isNotEmpty()) {
                             Icon(Icons.Default.Delete, tr("Delete selected", "Supprimer la sélection", "حذف المحدد"))
                         }
@@ -1015,21 +1024,46 @@ fun HomeScreen(vm: MainViewModel, playerState: PlayerUiState?, snackbar: Snackba
 
     if (confirmMultiDelete) {
         val sel = selectedPlaylists.orEmpty()
+        var deleteDeviceFiles by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirmMultiDelete = false },
             title = { Text(tr("Delete ${sel.size} playlist(s)?", "Supprimer ${sel.size} playlist(s) ?", "حذف ${sel.size} قائمة تشغيل؟")) },
             text = {
-                Text(
-                    tr(
-                        "Removes them and all their presets from this device. YouTube playlists are untouched.",
-                        "Les supprime ainsi que tous leurs préréglages de cet appareil. Les playlists YouTube restent intactes.",
-                        "سيتم حذفها مع جميع إعداداتها المسبقة من هذا الجهاز. لن تتأثر قوائم يوتيوب الأصلية.",
-                    ),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        tr(
+                            "Removes them and all their presets from this device. YouTube playlists are untouched.",
+                            "Les supprime ainsi que tous leurs préréglages de cet appareil. Les playlists YouTube restent intactes.",
+                            "سيتم حذفها مع جميع إعداداتها المسبقة من هذا الجهاز. لن تتأثر قوائم يوتيوب الأصلية.",
+                        ),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { deleteDeviceFiles = !deleteDeviceFiles }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = deleteDeviceFiles,
+                            onCheckedChange = { deleteDeviceFiles = it },
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = tr(
+                                "Also delete downloaded files from the device",
+                                "Supprimer aussi les fichiers téléchargés de l'appareil",
+                                "حذف الملفات المحمّلة من الجهاز أيضاً",
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton({
-                    vm.deletePlaylists(sel)
+                    vm.deletePlaylists(sel, deleteDownloadedFiles = deleteDeviceFiles)
                     selectedPlaylists = null
                     confirmMultiDelete = false
                 }) { Text(tr("Delete", "Supprimer", "حذف")) }

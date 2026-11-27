@@ -91,6 +91,9 @@ class PlaitRepository(private val db: PlaitDatabase, private val fetcher: Playli
             .map { it.track }
     }
 
+    suspend fun getPlaylistTrackVideoIds(playlistId: String): List<String> =
+        dao.getTracks(playlistId).map { it.videoId }
+
     /** Imports a new playlist, or smart-syncs it if the playlist already exists. */
     suspend fun importOrSync(
         url: String,

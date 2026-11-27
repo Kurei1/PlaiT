@@ -870,8 +870,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.deletePlaylist(id)
     }
 
-    fun deletePlaylists(ids: Collection<String>) = viewModelScope.launch {
+    fun deletePlaylists(ids: Collection<String>, deleteDownloadedFiles: Boolean = false) = viewModelScope.launch {
+        val videoIds = if (deleteDownloadedFiles) {
+            ids.flatMap { repo.getPlaylistTrackVideoIds(it) }.distinct()
+        } else {
+            emptyList()
+        }
         ids.forEach { repo.deletePlaylist(it) }
+        if (deleteDownloadedFiles && videoIds.isNotEmpty()) {
+            val removed = downloader.deleteDownloadedTracks(videoIds)
+            if (removed > 0) {
+                _messages.tryEmit(
+                    vmTr(
+                        "Deleted $removed downloaded file(s) from device",
+                        "$removed fichier(s) téléchargé(s) supprimé(s) de l'appareil",
+                        "تم حذف $removed من الملفات المحمّلة من الجهاز",
+                    )
+                )
+            }
+        }
     }
 
     fun createPreset(name: String) {
@@ -1098,6 +1115,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         } else {
             downloader.prepare(title, toDownload)
+        }
+    }
+
+    fun prepareDownloadPlaylists(playlistIds: List<String>) {
+        if (playlistIds.isEmpty()) return
+        viewModelScope.launch {
+            val downloaded = downloadedVideoIds.value
+            val seen = HashSet<String>()
+            val toDownload = ArrayList<kurei.plait.app.data.local.TrackEntity>()
+            val titles = ArrayList<String>()
+            val byId = playlists.value.associateBy { it.playlist.playlistId }
+            for (pid in playlistIds) {
+                byId[pid]?.playlist?.title?.let { titles += it }
+                val tracks = repo.getPlayableTracks(pid)
+                for (t in tracks) {
+                    if (!t.videoId.startsWith("local_") && t.videoId !in downloaded && seen.add(t.videoId)) {
+                        toDownload += t
+                    }
+                }
+            }
+            if (toDownload.isEmpty()) {
+                _messages.tryEmit(
+                    vmTr(
+                        "All tracks are already downloaded",
+                        "Toutes les pistes sont déjà téléchargées",
+                        "جميع المقاطع محمّلة بالفعل",
+                    )
+                )
+            } else {
+                val label = when {
+                    titles.size == 1 -> titles.first()
+                    titles.isNotEmpty() -> vmTr(
+                        "${titles.size} playlists",
+                        "${titles.size} playlists",
+                        "${titles.size} قوائم تشغيل",
+                    )
+                    else -> vmTr("Playlists", "Playlists", "قوائم التشغيل")
+                }
+                downloader.prepare(label, toDownload)
+            }
         }
     }
 
