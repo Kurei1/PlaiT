@@ -36,16 +36,14 @@ object PlaitNetwork {
 
     private val gatekeeperInterceptor = Interceptor { chain ->
         val s = appSettings
-        s?.syncTrafficStatsNow()
+        s?.syncTrafficStatsThrottled(150L)
         if (s != null && s.isLimitBlocked()) {
             throw DataLimitExceededException()
         }
         try {
-            val response: Response = chain.proceed(chain.request())
-            s?.syncTrafficStatsNow()
-            response
+            chain.proceed(chain.request())
         } finally {
-            s?.syncTrafficStatsNow()
+            s?.syncTrafficStatsThrottled(150L)
         }
     }
 

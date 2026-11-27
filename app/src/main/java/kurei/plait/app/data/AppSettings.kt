@@ -268,12 +268,16 @@ class AppSettings(context: Context) {
     fun isLimitBlocked(): Boolean =
         _dataLimitEnabled.value && _dataUsedBytes.value >= limitBytes()
 
+    @Volatile
+    private var lastKernelSyncMs = 0L
+
     /**
      * Reads the Linux kernel UID RX+TX byte delta since last sync and feeds it into [addMobileBytes].
      * Guaranteed thread-safe (zero double-counting, zero escaped bytes across the whole app).
      */
     @Synchronized
     fun syncTrafficStatsNow() {
+        lastKernelSyncMs = System.currentTimeMillis()
         val now = readKernelUidBytes()
         if (now < 0L) return
         val prev = lastKernelBytes
@@ -284,13 +288,21 @@ class AppSettings(context: Context) {
         }
     }
 
+    fun syncTrafficStatsThrottled(minIntervalMs: Long = 200L) {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastKernelSyncMs >= minIntervalMs) {
+            syncTrafficStatsNow()
+        }
+    }
+
     /**
      * Called by streaming/download callbacks for instant UI updates.
-     * Uses kernel [TrafficStats] when available (zero double-counting), falling back to [bytes] only if unsupported.
+     * Uses kernel [TrafficStats] when available (throttled to avoid Binder IPC lock contention on tight socket reads),
+     * falling back to [bytes] only if unsupported.
      */
     fun addFallbackBytes(bytes: Long) {
         if (kernelStatsSupported) {
-            syncTrafficStatsNow()
+            syncTrafficStatsThrottled(200L)
         } else {
             addMobileBytes(bytes)
         }
