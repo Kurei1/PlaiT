@@ -722,6 +722,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var autoSyncJob: kotlinx.coroutines.Job? = null
 
     init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            repo.ensureStarterPlaylistSeeded(getApplication())
+        }
         autoSyncStalePlaylists()
     }
 

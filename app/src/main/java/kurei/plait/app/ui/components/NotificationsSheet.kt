@@ -252,6 +252,11 @@ fun NotificationCard(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
     ) {
+        val appLang = LocalAppLanguage.current
+        val displayTitle = item.localizedTitle(appLang)
+        val displayMessage = item.localizedMessage(appLang)
+        val displayActionLabel = item.localizedActionLabel(appLang)
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -264,7 +269,7 @@ fun NotificationCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = item.title,
+                    text = displayTitle,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.5.sp,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -285,10 +290,10 @@ fun NotificationCard(
             }
 
             // Message text
-            if (item.message.isNotBlank()) {
+            if (displayMessage.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = item.message,
+                    text = displayMessage,
                     fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                     lineHeight = 17.sp,
@@ -298,7 +303,6 @@ fun NotificationCard(
             // Bottom Row: Action button (left) and Date in bottom-right corner
             Spacer(modifier = Modifier.height(10.dp))
             val ctx = LocalContext.current
-            val appLang = LocalAppLanguage.current
             val scope = rememberCoroutineScope()
             val updateState by PlaitUpdateManager.state.collectAsState()
             val isUpdateNotif = item.actionType.equals("UPDATE", ignoreCase = true)
@@ -438,7 +442,7 @@ fun NotificationCard(
                                             notifId = item.id,
                                             targetVersion = targetVer,
                                             actionUrl = item.actionUrl,
-                                            fallbackNotes = item.message,
+                                            fallbackNotes = displayMessage,
                                         )
                                     }
                                 },
@@ -451,7 +455,7 @@ fun NotificationCard(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = localizedNotifActionLabel(
-                                        raw = item.actionLabel,
+                                        raw = displayActionLabel,
                                         defaultEn = "Download",
                                         defaultFr = "Télécharger",
                                         defaultAr = "تحميل",
@@ -481,9 +485,9 @@ fun NotificationCard(
                     if (item.actionUrl.isNotBlank() && !isInternalRoute) {
                         val isSupport = item.actionType.equals("SUP", ignoreCase = true) || item.actionType.equals("SUPPORT", ignoreCase = true)
                         val buttonText = if (isSupport) {
-                            localizedNotifActionLabel(item.actionLabel, "Support", "Soutenir", "دعم")
+                            localizedNotifActionLabel(displayActionLabel, "Support", "Soutenir", "دعم")
                         } else {
-                            localizedNotifActionLabel(item.actionLabel, "View Details", "Voir les détails", "عرض التفاصيل")
+                            localizedNotifActionLabel(displayActionLabel, "View Details", "Voir les détails", "عرض التفاصيل")
                         }
                         val iconVector = if (isSupport) Icons.Outlined.FavoriteBorder else Icons.AutoMirrored.Outlined.OpenInNew
                         val btnColor = if (isSupport) Color(0xFFFF5376) else NeonCyan
@@ -660,8 +664,9 @@ fun UpdateInfoDialog(
                         )
                         Spacer(Modifier.width(10.dp))
                         Column {
+                            val dlgLang = LocalAppLanguage.current
                             Text(
-                                text = item.title.ifBlank { tr("Update Available", "Mise à jour disponible", "تحديث متاح") },
+                                text = item.localizedTitle(dlgLang).ifBlank { tr("Update Available", "Mise à jour disponible", "تحديث متاح") },
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -701,8 +706,9 @@ fun UpdateInfoDialog(
                         .heightIn(max = 300.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    val msgLang = LocalAppLanguage.current
                     Text(
-                        text = item.message.trim().ifBlank {
+                        text = item.localizedMessage(msgLang).trim().ifBlank {
                             tr(
                                 "A new version of PlaiT is ready to download.",
                                 "Une nouvelle version de PlaiT est prête à être téléchargée.",
@@ -822,6 +828,7 @@ fun UpdateInfoDialog(
                         }
                     }
                     else -> {
+                        val btnLang = LocalAppLanguage.current
                         Button(
                             onClick = {
                                 scope.launch {
@@ -830,7 +837,7 @@ fun UpdateInfoDialog(
                                         notifId = item.id,
                                         targetVersion = targetVer,
                                         actionUrl = item.actionUrl,
-                                        fallbackNotes = item.message,
+                                        fallbackNotes = item.localizedMessage(btnLang),
                                     )
                                 }
                             },
@@ -842,7 +849,7 @@ fun UpdateInfoDialog(
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 localizedNotifActionLabel(
-                                    raw = item.actionLabel,
+                                    raw = item.localizedActionLabel(btnLang),
                                     defaultEn = "Download Update",
                                     defaultFr = "Télécharger la mise à jour",
                                     defaultAr = "تحميل التحديث",

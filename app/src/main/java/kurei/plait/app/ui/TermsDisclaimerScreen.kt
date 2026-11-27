@@ -45,7 +45,8 @@ object TermsStore {
 
 @Composable
 fun TermsDisclaimerScreen(
-    onAgree: (kurei.plait.app.data.AppLanguage?) -> Unit,
+    onLanguageSelected: (kurei.plait.app.data.AppLanguage) -> Unit = {},
+    onAgree: (kurei.plait.app.data.AppLanguage) -> Unit,
     onDisagreeAndClose: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -124,6 +125,12 @@ fun TermsDisclaimerScreen(
                             onClick = {
                                 selectedLang = code
                                 userChangedLang = true
+                                val chosen = when (code) {
+                                    "ar" -> kurei.plait.app.data.AppLanguage.AR
+                                    "fr" -> kurei.plait.app.data.AppLanguage.FR
+                                    else -> kurei.plait.app.data.AppLanguage.EN
+                                }
+                                onLanguageSelected(chosen)
                             },
                             shape = RoundedCornerShape(10.dp),
                             color = if (active) colors.primary else Color.Transparent,
@@ -246,7 +253,7 @@ fun TermsDisclaimerScreen(
             ) {
                 Button(
                     onClick = {
-                        val chosen = if (!userChangedLang) null else when (selectedLang) {
+                        val chosen = when (selectedLang) {
                             "ar" -> kurei.plait.app.data.AppLanguage.AR
                             "fr" -> kurei.plait.app.data.AppLanguage.FR
                             else -> kurei.plait.app.data.AppLanguage.EN

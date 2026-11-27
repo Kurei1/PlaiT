@@ -244,9 +244,13 @@ fun TopNotificationBanner(
                 Spacer(modifier = Modifier.width(11.dp))
 
                 // Middle Text Content
+                val bannerLang = kurei.plait.app.ui.LocalAppLanguage.current
+                val bannerTitle = notification.localizedTitle(bannerLang)
+                val bannerMsg = notification.localizedMessage(bannerLang)
+                val bannerActionLabel = notification.localizedActionLabel(bannerLang)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = notification.title,
+                        text = bannerTitle,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
@@ -257,7 +261,7 @@ fun TopNotificationBanner(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
-                        text = notification.message,
+                        text = bannerMsg,
                         fontSize = 11.8.sp,
                         fontWeight = FontWeight.Normal,
                         color = Color(0xFFB2ADC9),
@@ -273,7 +277,7 @@ fun TopNotificationBanner(
                         val buttonText = when {
                             notification.actionType.equals("update", ignoreCase = true) ->
                                 localizedNotifActionLabel(
-                                    raw = notification.actionLabel,
+                                    raw = bannerActionLabel,
                                     defaultEn = "Download Update",
                                     defaultFr = "Télécharger la mise à jour",
                                     defaultAr = "تحميل التحديث",
@@ -281,14 +285,14 @@ fun TopNotificationBanner(
                             notification.actionType.equals("sup", ignoreCase = true) ||
                                 notification.actionType.equals("support", ignoreCase = true) ->
                                 localizedNotifActionLabel(
-                                    raw = notification.actionLabel,
+                                    raw = bannerActionLabel,
                                     defaultEn = "Support",
                                     defaultFr = "Soutenir",
                                     defaultAr = "دعم",
                                 )
                             else ->
                                 localizedNotifActionLabel(
-                                    raw = notification.actionLabel,
+                                    raw = bannerActionLabel,
                                     defaultEn = "View Details",
                                     defaultFr = "Voir les détails",
                                     defaultAr = "عرض التفاصيل",

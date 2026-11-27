@@ -255,19 +255,51 @@ class NotificationRepository(
                 val rawCover = item.optString("cover", item.optString("image", item.optString("thumbnail", ""))).trim().ifBlank { null }
                 val rawBadge = item.optString("badge", "").trim()
 
+                val enBlock = item.optJSONObject("en")
+                val frBlock = item.optJSONObject("fr")
+                val arBlock = item.optJSONObject("ar")
+
+                fun pickLocalized(field: String, fallback: String): Triple<String, String, String> {
+                    val obj = item.optJSONObject(field)
+                    val enVal = obj?.optString("en", "")?.takeIf { it.isNotBlank() }
+                        ?: enBlock?.optString(field, "")?.takeIf { it.isNotBlank() }
+                        ?: item.optString("${field}_en", "").takeIf { it.isNotBlank() }
+                        ?: (if (obj == null) item.optString(field, "").takeIf { it.isNotBlank() } else null)
+                        ?: fallback
+                    val frVal = obj?.optString("fr", "")?.takeIf { it.isNotBlank() }
+                        ?: frBlock?.optString(field, "")?.takeIf { it.isNotBlank() }
+                        ?: item.optString("${field}_fr", "").takeIf { it.isNotBlank() }
+                        ?: ""
+                    val arVal = obj?.optString("ar", "")?.takeIf { it.isNotBlank() }
+                        ?: arBlock?.optString(field, "")?.takeIf { it.isNotBlank() }
+                        ?: item.optString("${field}_ar", "").takeIf { it.isNotBlank() }
+                        ?: ""
+                    return Triple(enVal, frVal, arVal)
+                }
+
+                val (titleEn, titleFr, titleAr) = pickLocalized("title", "PlaiT")
+                val (msgEn, msgFr, msgAr) = pickLocalized("message", "")
+                val (lblEn, lblFr, lblAr) = pickLocalized("action_label", rawLabel)
+
                 result.add(
                     RemoteNotificationItem(
                         id = id,
                         timestamp = ts,
-                        title = item.optString("title", "PlaiT"),
-                        message = item.optString("message", ""),
+                        title = titleEn,
+                        message = msgEn,
                         actionType = type,
-                        actionLabel = rawLabel,
+                        actionLabel = lblEn,
                         actionUrl = actionUrl,
                         version = rawVersion,
                         durationSeconds = durationSec,
                         coverUrl = rawCover,
                         badgeText = rawBadge,
+                        titleFr = titleFr,
+                        titleAr = titleAr,
+                        messageFr = msgFr,
+                        messageAr = msgAr,
+                        actionLabelFr = lblFr,
+                        actionLabelAr = lblAr,
                     )
                 )
             }

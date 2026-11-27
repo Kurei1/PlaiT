@@ -166,6 +166,76 @@ class PlaitRepository(private val db: PlaitDatabase, private val fetcher: Playli
         id
     }
 
+    /**
+     * Seeds the default starter playlist ("الحمد لله") once on a fresh install so new users
+     * immediately have a ready-to-play playlist. Never re-adds it if deleted later.
+     */
+    suspend fun ensureStarterPlaylistSeeded(context: android.content.Context) {
+        val prefs = context.applicationContext.getSharedPreferences("plait_onboarding_prefs", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("starter_playlist_seeded_v1", false)) return
+        val starterPlaylistId = "plait_starter_alhamdulillah"
+        val starterVideoId = "LcRpdONuDIU"
+        val seededNow = db.withTransaction {
+            if (dao.getAllPlaylists().isNotEmpty()) {
+                false
+            } else {
+                val now = System.currentTimeMillis()
+                dao.upsertPlaylist(
+                    PlaylistEntity(
+                        playlistId = starterPlaylistId,
+                        title = "الحمد لله",
+                        sourceUrl = "",
+                        lastSyncedAt = now,
+                        sortOrder = 0,
+                    )
+                )
+                val presetId = dao.insertPreset(
+                    PresetEntity(
+                        playlistId = starterPlaylistId,
+                        name = "Original",
+                        createdAt = now,
+                    )
+                )
+                val insertedIds = dao.insertTracks(
+                    listOf(
+                        TrackEntity(
+                            playlistId = starterPlaylistId,
+                            videoId = starterVideoId,
+                            title = "الحمد لله",
+                            channel = "MOUAADH",
+                            durationSeconds = 0,
+                            thumbnailUrl = "https://i.ytimg.com/vi/$starterVideoId/hqdefault.jpg",
+                        )
+                    )
+                )
+                val trackId = insertedIds.firstOrNull() ?: 0L
+                if (trackId > 0L) {
+                    dao.insertRefs(listOf(PresetTrackCrossRef(presetId, trackId, 0, false)))
+                }
+                true
+            }
+        }
+        prefs.edit().putBoolean("starter_playlist_seeded_v1", true).apply()
+        if (seededNow) {
+            runCatching {
+                val remote = fetcher.fetchVideo("https://www.youtube.com/watch?v=$starterVideoId")
+                val existing = dao.getTracks(starterPlaylistId).firstOrNull { it.videoId == starterVideoId }
+                if (existing != null) {
+                    dao.updateTracks(
+                        listOf(
+                            existing.copy(
+                                title = remote.title.ifBlank { existing.title },
+                                channel = remote.channel.ifBlank { existing.channel },
+                                durationSeconds = if (remote.durationSeconds > 0) remote.durationSeconds else existing.durationSeconds,
+                                thumbnailUrl = remote.thumbnailUrl ?: existing.thumbnailUrl,
+                            )
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     suspend fun savePlaylistOrder(orderedIds: List<String>) = db.withTransaction {
         orderedIds.forEachIndexed { idx, id -> dao.setPlaylistOrder(id, idx) }
     }

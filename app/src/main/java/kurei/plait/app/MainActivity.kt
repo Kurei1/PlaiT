@@ -70,8 +70,11 @@ class MainActivity : ComponentActivity() {
                 }
                 if (!termsAccepted) {
                     TermsDisclaimerScreen(
+                        onLanguageSelected = { chosenLang ->
+                            vm.settings.setLanguage(chosenLang)
+                        },
                         onAgree = { chosenLang ->
-                            if (chosenLang != null) vm.settings.setLanguage(chosenLang)
+                            vm.settings.setLanguage(chosenLang)
                             TermsStore.setAccepted(this@MainActivity)
                             termsAccepted = true
                         },
