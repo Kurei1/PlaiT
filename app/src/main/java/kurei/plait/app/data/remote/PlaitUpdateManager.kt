@@ -330,14 +330,19 @@ object PlaitUpdateManager {
         val lastSeen = prefs.getString(KEY_LAST_SEEN_VERSION, "") ?: ""
         if (lastSeen == current) return null
 
+        // Skip "What's New" on a brand-new install so it only appears after an actual update
+        if (lastSeen.isBlank()) {
+            prefs.edit().putString(KEY_LAST_SEEN_VERSION, current).apply()
+            return null
+        }
+
         val pendingVer = prefs.getString(KEY_PENDING_NOTES_VERSION, "") ?: ""
         val pendingText = prefs.getString(KEY_PENDING_NOTES_TEXT, "") ?: ""
-        val notes = if (pendingVer.equals(current, ignoreCase = true) && pendingText.isNotBlank()) {
-            pendingText
-        } else {
-            DEFAULT_WHATS_NEW
+        if (pendingVer.equals(current, ignoreCase = true) && pendingText.isNotBlank()) {
+            return current to pendingText
         }
-        return current to notes
+        prefs.edit().putString(KEY_LAST_SEEN_VERSION, current).apply()
+        return null
     }
 
     fun markWhatsNewSeen(context: Context) {
