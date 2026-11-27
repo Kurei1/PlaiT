@@ -30,7 +30,8 @@ import java.util.Locale
 object TermsStore {
     private const val PREFS_NAME = "plait_terms_prefs"
     private const val KEY_ACCEPTED = "terms_accepted_v1"
-    private const val KEY_MEMBER_REGISTERED = "member_registered_v1"
+    private const val KEY_MEMBER_REGISTERED = "member_registered_v2"
+    private const val MEMBER_REGISTER_URL = "https://kurei.kureiuser.workers.dev/api/member-register"
 
     fun isAccepted(context: Context): Boolean =
         context.applicationContext
@@ -46,8 +47,9 @@ object TermsStore {
     }
 
     /**
-     * Registers this install once in Supabase `app_members` (keyed by app_id + SHA-256 of public IP)
-     * strictly after the user accepts the Terms of Use. Retries on next launch if offline.
+     * Registers this install once via Cloudflare Worker (which hashes CF-Connecting-IP + reads
+     * Cloudflare's GeoIP 2-letter country code and stores it in Supabase `app_members`).
+     * Runs strictly after Terms of Use acceptance; retries on next launch if offline.
      */
     suspend fun registerMemberIfNeeded(context: Context) {
         val appCtx = context.applicationContext
@@ -55,54 +57,21 @@ object TermsStore {
         if (!prefs.getBoolean(KEY_ACCEPTED, false)) return
         if (prefs.getBoolean(KEY_MEMBER_REGISTERED, false)) return
 
-        val supaUrl = kurei.plait.app.BuildConfig.SUPABASE_URL.trim().trimEnd('/')
-        val supaKey = kurei.plait.app.BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
-        if (supaUrl.isBlank() || supaKey.isBlank()) return
-
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val client = kurei.plait.app.data.remote.PlaitNetwork.client.newBuilder()
-                    .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
-                    .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+                    .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+                    .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
                     .build()
-
-                val ipEndpoints = listOf(
-                    "https://api.ipify.org",
-                    "https://icanhazip.com",
-                    "https://checkip.amazonaws.com",
-                )
-                var publicIp: String? = null
-                for (ep in ipEndpoints) {
-                    val fetched = runCatching {
-                        val req = okhttp3.Request.Builder().url(ep).get().build()
-                        client.newCall(req).execute().use { resp ->
-                            if (resp.isSuccessful) resp.body?.string()?.trim() else null
-                        }
-                    }.getOrNull()
-                    if (!fetched.isNullOrBlank() && fetched.length in 7..45 && !fetched.contains('<')) {
-                        publicIp = fetched
-                        break
-                    }
-                }
-                val ip = publicIp ?: return@runCatching
-
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest("plait-member-v1:$ip".toByteArray(Charsets.UTF_8))
-                val ipHash = digest.joinToString("") { "%02x".format(it) }
 
                 val bodyJson = org.json.JSONObject()
                     .put("app_id", kurei.plait.app.data.feedback.FeedbackServerChecker.APP_ID)
-                    .put("ip_hash", ipHash)
-                    .put("first_seen_at", System.currentTimeMillis())
                     .toString()
 
                 val mediaType = "application/json; charset=utf-8".toMediaType()
                 val postReq = okhttp3.Request.Builder()
-                    .url("$supaUrl/rest/v1/app_members?on_conflict=app_id,ip_hash")
+                    .url(MEMBER_REGISTER_URL)
                     .post(bodyJson.toRequestBody(mediaType))
-                    .header("apikey", supaKey)
-                    .header("Authorization", "Bearer $supaKey")
-                    .header("Prefer", "resolution=ignore-duplicates,return=minimal")
                     .build()
 
                 client.newCall(postReq).execute().use { resp ->
