@@ -17,6 +17,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,11 +40,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -56,6 +62,7 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.ceil
 
 private val EmeraldAccent = Color(0xFF10B981)
 private val EmeraldLight = Color(0xFF34D399)
@@ -539,6 +546,7 @@ private fun NewTicketView(
     var message by remember { mutableStateOf("") }
     var attachmentUri by remember { mutableStateOf<Uri?>(null) }
     var attachmentLabel by remember { mutableStateOf("") }
+    var reviewRating by remember { mutableStateOf(0f) }
     var isSubmitting by remember { mutableStateOf(false) }
 
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -690,22 +698,25 @@ private fun NewTicketView(
             }
         }
 
-        // Auto-detected read-only Device Info
-        OutlinedTextField(
-            value = deviceSummary,
-            onValueChange = {},
-            readOnly = true,
-            enabled = false,
-            label = {
-                Text(when (lang) { "ar" -> "معلومات الجهاز (تلقائي)"; "fr" -> "Appareil (auto)"; else -> "Device Info (Auto)" })
-            },
-            leadingIcon = { Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = colors.primary) },
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        )
+        val isReview = category == TicketCategory.REVIEW
+
+        // Auto-detected read-only Device Info (hidden for Review to save space)
+        if (!isReview) {
+            OutlinedTextField(
+                value = deviceSummary,
+                onValueChange = {},
+                readOnly = true,
+                enabled = false,
+                label = {
+                    Text(when (lang) { "ar" -> "معلومات الجهاز (تلقائي)"; "fr" -> "Appareil (auto)"; else -> "Device Info (Auto)" })
+                },
+                leadingIcon = { Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = colors.primary) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
         // Subject (or Display Name when category == REVIEW)
-        val isReview = category == TicketCategory.REVIEW
         OutlinedTextField(
             value = subject,
             onValueChange = { if (it.length <= (if (isReview) 40 else 120)) subject = it },
@@ -744,6 +755,16 @@ private fun NewTicketView(
             ),
             modifier = Modifier.fillMaxWidth()
         )
+
+        // Required 5-star rating (with half-star support) for Review
+        if (isReview) {
+            ReviewStarRatingCard(
+                rating = reviewRating,
+                onRatingChange = { reviewRating = it },
+                lang = lang,
+                colors = colors
+            )
+        }
 
         // Message input
         OutlinedTextField(
@@ -844,12 +865,21 @@ private fun NewTicketView(
             }
         }
 
+        val canSubmit = subject.isNotBlank() && message.isNotBlank() && (!isReview || reviewRating >= 0.5f) && !isSubmitting
+
         Button(
             onClick = {
-                if (subject.isBlank() || message.isBlank() || isSubmitting) return@Button
+                if (!canSubmit) return@Button
                 isSubmitting = true
                 scope.launch {
-                    val res = FeedbackServerChecker.createTicket(context, category, subject, message, attachmentUri)
+                    val res = FeedbackServerChecker.createTicket(
+                        context = context,
+                        category = category,
+                        subject = subject,
+                        messageText = message,
+                        attachmentUri = attachmentUri,
+                        rating = if (isReview) reviewRating else null
+                    )
                     isSubmitting = false
                     res.onSuccess { onCreated(it) }
                         .onFailure { err ->
@@ -862,7 +892,7 @@ private fun NewTicketView(
                         }
                 }
             },
-            enabled = subject.isNotBlank() && message.isNotBlank() && !isSubmitting,
+            enabled = canSubmit,
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -873,11 +903,129 @@ private fun NewTicketView(
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    when (lang) { "ar" -> "إرسال التذكرة"; "fr" -> "Envoyer le ticket"; else -> "Submit Ticket" },
+                    if (isReview) {
+                        when (lang) { "ar" -> "إرسال التقييم"; "fr" -> "Publier l'avis"; else -> "Submit Review" }
+                    } else {
+                        when (lang) { "ar" -> "إرسال التذكرة"; "fr" -> "Envoyer le ticket"; else -> "Submit Ticket" }
+                    },
                     fontWeight = FontWeight.Bold
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ReviewStarRatingCard(
+    rating: Float,
+    onRatingChange: (Float) -> Unit,
+    lang: String,
+    colors: ColorScheme
+) {
+    val starGold = Color(0xFFFBBF24)
+    val layoutDir = LocalLayoutDirection.current
+    val haptic = LocalHapticFeedback.current
+    val latestRating by rememberUpdatedState(rating)
+    val latestOnChange by rememberUpdatedState(onRatingChange)
+
+    fun computeHalfStar(x: Float, totalWidthPx: Float): Float {
+        if (totalWidthPx <= 0f) return 0.5f
+        val normX = if (layoutDir == LayoutDirection.Rtl) (totalWidthPx - x) else x
+        val fraction = (normX / totalWidthPx).coerceIn(0.01f, 1f)
+        val halfSteps = ceil(fraction * 10f).toInt().coerceIn(1, 10)
+        return halfSteps * 0.5f
+    }
+
+    val formattedRating = if (rating <= 0f) {
+        when (lang) { "ar" -> "مطلوب"; "fr" -> "Requis"; else -> "Required" }
+    } else if (rating % 1f == 0f) {
+        "${rating.toInt()} / 5"
+    } else {
+        String.format(Locale.US, "%.1f / 5", rating)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surfaceContainer)
+            .border(
+                BorderStroke(
+                    1.dp,
+                    if (rating > 0f) starGold.copy(alpha = 0.55f) else colors.outlineVariant.copy(alpha = 0.5f)
+                ),
+                RoundedCornerShape(12.dp)
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                when (lang) { "ar" -> "التقييم *"; "fr" -> "Note *"; else -> "Rating *" },
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = colors.onSurface
+            )
+            Text(
+                formattedRating,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (rating > 0f) starGold else colors.onSurfaceVariant
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pointerInput(layoutDir) {
+                    detectTapGestures { offset ->
+                        val next = computeHalfStar(offset.x, size.width.toFloat())
+                        if (next != latestRating) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        latestOnChange(next)
+                    }
+                }
+                .pointerInput(layoutDir) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        val next = computeHalfStar(change.position.x, size.width.toFloat())
+                        if (next != latestRating) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            latestOnChange(next)
+                        }
+                    }
+                }
+                .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (i in 1..5) {
+                val icon = when {
+                    rating >= i -> Icons.Default.Star
+                    rating >= i - 0.5f -> Icons.AutoMirrored.Filled.StarHalf
+                    else -> Icons.Default.StarOutline
+                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = "$i",
+                    tint = if (rating >= i - 0.5f) starGold else colors.onSurfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.size(38.dp)
+                )
+            }
+        }
+
+        Text(
+            when (lang) {
+                "ar" -> "اضغط أو اسحب لاختيار النجوم (يدعم نصف نجمة)"
+                "fr" -> "Appuyez ou glissez pour noter (demi-étoiles prises en charge)"
+                else -> "Tap or slide to rate (half-stars supported)"
+            },
+            fontSize = 11.sp,
+            color = colors.onSurfaceVariant
+        )
     }
 }
 

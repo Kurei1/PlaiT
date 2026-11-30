@@ -103,8 +103,10 @@ class MainActivity : ComponentActivity() {
 
                 val isOnMobileData by vm.settings.isOnMobileData.collectAsState()
                 val dontRemind by vm.settings.dontRemindMobileData.collectAsState()
+                val dsAutoMobile by vm.settings.dataSaverAutoOnMobile.collectAsState()
+                val dsEnabled by vm.settings.dataSaverEnabled.collectAsState()
                 var dismissedMobileDialog by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-                val showMobileNotice = isOnMobileData && !dontRemind && !dismissedMobileDialog
+                val showMobileNotice = isOnMobileData && !dontRemind && !dismissedMobileDialog && !dsAutoMobile && !dsEnabled
 
                 var whatsNew by remember {
                     androidx.compose.runtime.mutableStateOf(

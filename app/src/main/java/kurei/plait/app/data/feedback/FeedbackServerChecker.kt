@@ -266,12 +266,20 @@ object FeedbackServerChecker {
         category: TicketCategory,
         subject: String,
         messageText: String,
-        attachmentUri: Uri? = null
+        attachmentUri: Uri? = null,
+        rating: Float? = null
     ): Result<FeedbackTicket> = withContext(Dispatchers.IO) {
         val cleanSubject = subject.trim().take(120)
         val ticketId = "PT-" + UUID.randomUUID().toString().replace("-", "").take(6).uppercase()
         val now = System.currentTimeMillis()
-        val deviceInfo = DeviceInfoHelper.currentDeviceSummary()
+        val normalizedRating = if (category == TicketCategory.REVIEW && rating != null) {
+            (Math.round(rating.coerceIn(0.5f, 5.0f) * 2f) / 2f)
+        } else null
+        val deviceInfo = if (category == TicketCategory.REVIEW) {
+            normalizedRating?.let { String.format(java.util.Locale.US, "rating:%.1f", it) } ?: ""
+        } else {
+            DeviceInfoHelper.currentDeviceSummary()
+        }
         val col = collectionFor(category)
 
         var attUrl: String? = null
@@ -313,7 +321,8 @@ object FeedbackServerChecker {
                     updatedAt = now,
                     lastMessage = messageText.trim(),
                     backend = FeedbackBackend.SUPABASE_POSTGRES,
-                    collection = col
+                    collection = col,
+                    rating = normalizedRating
                 )
                 try {
                     createTicketInSupabase(supaToken, supaTicket, msg)
@@ -354,7 +363,8 @@ object FeedbackServerChecker {
                 updatedAt = now,
                 lastMessage = messageText.trim(),
                 backend = FeedbackBackend.FIREBASE_FIRESTORE,
-                collection = col
+                collection = col,
+                rating = normalizedRating
             )
             createTicketInFirestore(fbTicket, msg)
             cacheTicketLocally(context, fbTicket)
@@ -1013,6 +1023,7 @@ object FeedbackServerChecker {
                 put("lastMessage", t.lastMessage)
                 put("backend", t.backend.name)
                 put("collection", t.collection)
+                t.effectiveRating()?.let { put("rating", it.toDouble()) }
             })
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -1026,19 +1037,24 @@ object FeedbackServerChecker {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
+                val di = o.optString("deviceInfo", "")
+                val storedRating = if (o.has("rating") && !o.isNull("rating")) {
+                    o.optDouble("rating", 0.0).toFloat().takeIf { it in 0.5f..5.0f }
+                } else null
                 FeedbackTicket(
                     id = o.getString("id"),
                     ownerId = o.optString("ownerId", ""),
                     subject = o.optString("subject", ""),
                     category = TicketCategory.fromCode(o.optString("category", "question")),
-                    deviceInfo = o.optString("deviceInfo", ""),
+                    deviceInfo = di,
                     status = TicketStatus.fromCode(o.optString("status", "open")),
                     createdAt = o.optLong("createdAt", 0L),
                     updatedAt = o.optLong("updatedAt", 0L),
                     lastMessage = o.optString("lastMessage", ""),
                     backend = runCatching { FeedbackBackend.valueOf(o.optString("backend", "SUPABASE_POSTGRES")) }
                         .getOrDefault(FeedbackBackend.SUPABASE_POSTGRES),
-                    collection = o.optString("collection", "")
+                    collection = o.optString("collection", ""),
+                    rating = storedRating ?: FeedbackTicket.parseRatingFromDeviceInfo(di)
                 )
             }
         } catch (_: Exception) {

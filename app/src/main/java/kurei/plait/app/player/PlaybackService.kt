@@ -148,14 +148,23 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        // Dynamic LoadControl: subclasses DefaultLoadControl cleanly (no Java default-method delegation trap)
-        // and caps forward buffering at ~15s when Data Saver Lean Buffering is active.
+        // Dynamic LoadControl: subclasses DefaultLoadControl cleanly and caps forward buffering
+        // with proper hysteresis (8s..20s) when Data Saver Lean Buffering is active so toggling
+        // Data Saver mid-playback never causes a tight true/false loading spin-loop.
         val dynamicLoadControl = object : androidx.media3.exoplayer.DefaultLoadControl() {
+            private var leanLoading = true
             override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean {
-                if (app.settings.useLeanBuffering() && parameters.bufferedDurationUs >= 15_000_000L) {
-                    return false
+                if (!app.settings.useLeanBuffering()) {
+                    leanLoading = true
+                    return super.shouldContinueLoading(parameters)
                 }
-                return super.shouldContinueLoading(parameters)
+                val bufUs = parameters.bufferedDurationUs
+                if (bufUs < 8_000_000L) {
+                    leanLoading = true
+                } else if (bufUs >= 20_000_000L) {
+                    leanLoading = false
+                }
+                return if (leanLoading) super.shouldContinueLoading(parameters) else false
             }
         }
 

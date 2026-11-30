@@ -55,9 +55,21 @@ data class FeedbackTicket(
     val updatedAt: Long,
     val lastMessage: String = "",
     val backend: FeedbackBackend = FeedbackBackend.FIREBASE_FIRESTORE,
-    val collection: String = ""
+    val collection: String = "",
+    val rating: Float? = null
 ) {
     fun effectiveCollection(): String = collection.ifBlank { "apps/plait/${category.code}" }
+
+    fun effectiveRating(): Float? = rating ?: parseRatingFromDeviceInfo(deviceInfo)
+
+    companion object {
+        fun parseRatingFromDeviceInfo(info: String?): Float? {
+            val s = info?.trim().orEmpty()
+            if (!s.startsWith("rating:", ignoreCase = true)) return null
+            val v = s.substringAfter(":").trim().toFloatOrNull() ?: return null
+            return if (v in 0.5f..5.0f) v else null
+        }
+    }
 }
 
 data class FeedbackMessage(
