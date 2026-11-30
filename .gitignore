@@ -9,6 +9,7 @@ local.properties
 *.aab
 *.jks
 *.keystore
+keystore.properties
 .env
 app/google-services.json
 install_phone.bat
