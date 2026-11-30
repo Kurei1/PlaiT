@@ -13,8 +13,8 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge)](LICENSE)
 <br />
-[![GitHub Downloads](https://img.shields.io/github/downloads/Kurei1/PlaiT/total?style=for-the-badge&logo=github&color=10B981&label=Downloads)](https://github.com/Kurei1/PlaiT/releases)
-[![GitHub Stars](https://img.shields.io/github/stars/Kurei1/PlaiT?style=for-the-badge&logo=github&color=F59E0B&label=Stars)](https://github.com/Kurei1/PlaiT/stargazers)
+[![GitHub Downloads](https://img.shields.io/github/downloads/Kurei1/PlaiT/total?style=for-the-badge&logo=github&color=10B981&label=Downloads&cacheSeconds=3600)](https://github.com/Kurei1/PlaiT/releases)
+[![GitHub Stars](https://img.shields.io/github/stars/Kurei1/PlaiT?style=for-the-badge&logo=github&color=F59E0B&label=Stars&cacheSeconds=3600)](https://github.com/Kurei1/PlaiT/stargazers)
 [![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/kurei1)
 
 [Project Page & Reviews](https://kurei.kureiuser.workers.dev/) · [Download Latest Release](https://github.com/Kurei1/PlaiT/releases/latest) · [Report a Bug](https://github.com/Kurei1/PlaiT/issues)
