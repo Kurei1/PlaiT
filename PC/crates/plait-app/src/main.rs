@@ -15,8 +15,8 @@ use feedback::{
 use iced::alignment::Vertical;
 use iced::time::every;
 use iced::widget::{
-    button, checkbox, column, container, image as img_widget, mouse_area, row, scrollable, slider,
-    stack, text, text_input, toggler, Space,
+    button, checkbox, column, container, image as img_widget, mouse_area, row, scrollable, stack,
+    text, text_input, toggler, Space,
 };
 use iced::{Color, ContentFit, Element, Length, Padding, Subscription, Task, Theme};
 use plait_audio::{AudioCommand, AudioEngineHandle, PlaybackSnapshot};
@@ -44,19 +44,19 @@ use theme::{
     colors_for, cover_box_style, full_player_style, ghost_button_style, hero_card_style,
     high_card_style, iced_theme, nav_button_style, omnibar_style, palette_for_track,
     pill_button_style, playback_bar_style, primary_button_style, rail_style,
-    tile_card_button_style, toggle_pill_style, track_row_style, AuroraPalette, PlaitColors,
-    HEART_PINK, KEYFRAME_START, KEYFRAME_STOP, SC_ORANGE, YT_RED,
+    tile_card_button_style, toggle_pill_style, track_row_style, with_alpha, AuroraPalette,
+    PlaitColors, HEART_PINK, KEYFRAME_START, KEYFRAME_STOP, SC_ORANGE, YT_RED,
 };
 use thumbs::{download_and_prepare_thumb, prepare_custom_playlist_cover};
-use waveform::{spinner_icon, waveform_view, WaveformCanvas};
+use waveform::{smooth_slider_view, spinner_icon, waveform_view, WaveformCanvas};
 
 const SPEEDS: &[f32] = &[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 const THUMB_RETRY_COOLDOWN: Duration = Duration::from_secs(30);
 const DEBOUNCE_VOLUME_MS: u64 = 300;
 const DEBOUNCE_BLUR_SLIDER_MS: u64 = 280;
 const DEBOUNCE_BLUR_TOGGLE_MS: u64 = 200;
-const DEBOUNCE_SEEK_MS: u64 = 90;
-const SEEK_SNAP_HOLD_MS: u64 = 120;
+const SEEK_COMMIT_HOLD_MS: u64 = 650;
+const SEEK_SETTLE_TOLERANCE_MS: u64 = 2500;
 const NAV_GUARD_MS: u64 = 120;
 const RESOLVE_HANDOFF_GUARD_MS: u64 = 1500;
 
@@ -180,7 +180,8 @@ enum Message {
     TogglePlayPause,
     NextTrack,
     PrevTrack,
-    SeekTo(f32),
+    SeekPreview(f32),
+    SeekCommit(f32),
     SeekRelative(i64),
     CycleSpeed,
     ToggleShuffle,
@@ -307,8 +308,8 @@ struct PlaitApp {
     volume_save_due: Option<Instant>,
     blur_commit_due: Option<Instant>,
     pending_blur_writes: HashMap<String, (bool, Instant)>,
-    pending_seek: Option<(u64, Instant)>,
-    last_seek_sent_at: Option<Instant>,
+    seek_preview_ms: Option<u64>,
+    seek_target_ms: Option<u64>,
     seek_snap_hold_until: Option<Instant>,
 
     // Cached cover paths keyed by thumb_key(video_id, blur, blur_percent)
@@ -452,8 +453,8 @@ impl PlaitApp {
             volume_save_due: None,
             blur_commit_due: None,
             pending_blur_writes: HashMap::new(),
-            pending_seek: None,
-            last_seek_sent_at: None,
+            seek_preview_ms: None,
+            seek_target_ms: None,
             seek_snap_hold_until: None,
             thumb_paths: HashMap::new(),
             thumb_inflight: HashSet::new(),
@@ -1001,24 +1002,24 @@ impl PlaitApp {
             Message::PrevTrack => {
                 self.navigate_queue(AudioCommand::Previous);
             }
-            Message::SeekTo(ms) => {
+            Message::SeekPreview(ms) => {
                 let target_ms = ms.max(0.0) as u64;
+                self.seek_preview_ms = Some(target_ms);
                 self.snap.position_ms = target_ms;
-                let now = Instant::now();
-                let should_send_now = self
-                    .last_seek_sent_at
-                    .is_none_or(|last| now.saturating_duration_since(last) >= Duration::from_millis(DEBOUNCE_SEEK_MS));
-                if should_send_now {
-                    self.pending_seek = None;
-                    self.last_seek_sent_at = Some(now);
-                    self.seek_snap_hold_until =
-                        Some(now + Duration::from_millis(SEEK_SNAP_HOLD_MS));
-                    self.audio.send(AudioCommand::SeekMs(target_ms));
-                } else {
-                    self.pending_seek = Some((target_ms, now + Duration::from_millis(DEBOUNCE_SEEK_MS)));
-                }
+            }
+            Message::SeekCommit(ms) => {
+                let target_ms = ms.max(0.0) as u64;
+                self.seek_preview_ms = None;
+                self.snap.position_ms = target_ms;
+                self.seek_target_ms = Some(target_ms);
+                self.seek_snap_hold_until =
+                    Some(Instant::now() + Duration::from_millis(SEEK_COMMIT_HOLD_MS));
+                self.audio.send(AudioCommand::SeekMs(target_ms));
             }
             Message::SeekRelative(delta) => {
+                self.seek_preview_ms = None;
+                self.seek_target_ms = None;
+                self.seek_snap_hold_until = None;
                 self.audio.send(AudioCommand::SeekRelativeMs(delta));
                 return self.sync_snapshot();
             }
@@ -1243,7 +1244,8 @@ impl PlaitApp {
                     .or_else(|| self.snap.current_track.as_ref().map(|t| t.id));
                 self.pending_nav_guard = prev_track_id.map(|id| (id, Instant::now()));
                 self.handed_off_resolve = None;
-                self.pending_seek = None;
+                self.seek_preview_ms = None;
+                self.seek_target_ms = None;
                 self.seek_snap_hold_until = None;
                 self.status_banner = None;
                 self.resolve_seq = self.resolve_seq.wrapping_add(1);
@@ -2041,7 +2043,8 @@ impl PlaitApp {
             .or_else(|| self.snap.current_track.as_ref().map(|t| t.id));
         self.pending_nav_guard = prev_track_id.map(|id| (id, Instant::now()));
         self.handed_off_resolve = None;
-        self.pending_seek = None;
+        self.seek_preview_ms = None;
+        self.seek_target_ms = None;
         self.seek_snap_hold_until = None;
         self.status_banner = None;
         self.buffering_cancelled = false;
@@ -3861,12 +3864,17 @@ impl PlaitApp {
                     text(format!("Thumbnail Blur: {}%", self.settings.blur_percent))
                         .size(13.5)
                         .width(Length::Fixed(180.0)),
-                    slider(
-                        0.0..=100.0,
+                    smooth_slider_view(
+                        0.0,
+                        100.0,
                         f32::from(self.settings.blur_percent),
-                        Message::SetBlurPercent
-                    )
-                    .width(Length::Fixed(220.0)),
+                        Length::Fixed(220.0),
+                        c.primary,
+                        c.surface_high,
+                        c.primary,
+                        Message::SetBlurPercent,
+                        None,
+                    ),
                 ]
                 .spacing(8)
                 .align_y(Vertical::Center),
@@ -4419,7 +4427,17 @@ impl PlaitApp {
                 text(format_ms(self.snap.position_ms))
                     .size(11.5)
                     .color(Color::from_rgba(0.92, 0.89, 1.0, 0.72)),
-                slider(0.0..=dur, pos, Message::SeekTo).width(Length::Fill),
+                smooth_slider_view(
+                    0.0,
+                    dur,
+                    pos,
+                    Length::Fill,
+                    palette.c1,
+                    with_alpha(palette.c3, 0.24),
+                    Color::WHITE,
+                    Message::SeekPreview,
+                    Some(Box::new(Message::SeekCommit)),
+                ),
                 text(format_ms(self.snap.duration_ms))
                     .size(11.5)
                     .color(Color::from_rgba(0.92, 0.89, 1.0, 0.72)),
@@ -4437,9 +4455,17 @@ impl PlaitApp {
                 .padding([5, 8])
                 .on_press(Message::CycleSpeed),
             icons::icon(icons::VOLUME, 15.0, Color::from_rgba(1.0, 1.0, 1.0, 0.75)),
-            slider(0.0..=1.0, self.snap.volume, Message::SetVolume)
-                .step(0.02)
-                .width(Length::Fixed(78.0)),
+            smooth_slider_view(
+                0.0,
+                1.0,
+                self.snap.volume,
+                Length::Fixed(78.0),
+                palette.c2,
+                with_alpha(palette.c3, 0.24),
+                Color::WHITE,
+                Message::SetVolume,
+                None,
+            ),
             button(icons::icon(icons::EXPAND, 15.0, palette.c2))
                 .style(ghost_button_style(palette.c2, false, palette.c3))
                 .padding(7)
@@ -4554,7 +4580,17 @@ impl PlaitApp {
             container(waveform).width(Length::Fill),
             row![
                 text(format_ms(self.snap.position_ms)).size(12),
-                slider(0.0..=dur, pos, Message::SeekTo).width(Length::Fill),
+                smooth_slider_view(
+                    0.0,
+                    dur,
+                    pos,
+                    Length::Fill,
+                    palette.c1,
+                    with_alpha(palette.c3, 0.24),
+                    Color::WHITE,
+                    Message::SeekPreview,
+                    Some(Box::new(Message::SeekCommit)),
+                ),
                 text(format_ms(self.snap.duration_ms)).size(12),
             ]
             .spacing(12)
@@ -5055,21 +5091,15 @@ impl PlaitApp {
     }
 
     fn sync_snapshot(&mut self) -> Task<Message> {
-        let held_pos_ms = if self.pending_seek.is_some()
-            || self
-                .seek_snap_hold_until
-                .is_some_and(|until| Instant::now() < until)
-        {
-            Some(self.snap.position_ms)
-        } else {
-            self.seek_snap_hold_until = None;
-            None
-        };
-
+        let now = Instant::now();
         self.snap = self.audio.snapshot();
-        if let Some(pos) = held_pos_ms {
-            self.snap.position_ms = pos;
-        }
+        self.snap.position_ms = resolve_seek_position_ms(
+            self.snap.position_ms,
+            self.seek_preview_ms,
+            &mut self.seek_target_ms,
+            &mut self.seek_snap_hold_until,
+            now,
+        );
         if let Some(cur) = &mut self.snap.current_track {
             cur.blur_thumb = self.blurred_video_ids.contains(&cur.video_id);
         }
@@ -5322,7 +5352,6 @@ impl PlaitApp {
         self.volume_save_due.is_some()
             || self.blur_commit_due.is_some()
             || !self.pending_blur_writes.is_empty()
-            || self.pending_seek.is_some()
     }
 
     fn flush_all_pending_blur_writes(&mut self) {
@@ -5347,16 +5376,6 @@ impl PlaitApp {
         if self.volume_save_due.is_some_and(|due| now >= due) {
             self.volume_save_due = None;
             self.save_settings();
-        }
-
-        if let Some((target_ms, due)) = self.pending_seek {
-            if now >= due {
-                self.pending_seek = None;
-                self.last_seek_sent_at = Some(now);
-                self.seek_snap_hold_until =
-                    Some(now + Duration::from_millis(SEEK_SNAP_HOLD_MS));
-                self.audio.send(AudioCommand::SeekMs(target_ms));
-            }
         }
 
         if !self.pending_blur_writes.is_empty() {
@@ -5405,7 +5424,8 @@ impl PlaitApp {
             .or_else(|| self.snap.current_track.as_ref().map(|t| t.id));
         self.pending_nav_guard = prev_track_id.map(|id| (id, Instant::now()));
         self.handed_off_resolve = None;
-        self.pending_seek = None;
+        self.seek_preview_ms = None;
+        self.seek_target_ms = None;
         self.seek_snap_hold_until = None;
         self.status_banner = None;
         self.buffering_cancelled = false;
@@ -6111,4 +6131,77 @@ mod search_filter_tests {
         ));
         assert!(!is_nav_guard_active(None, t0));
     }
+
+    #[test]
+    fn seek_hold_prevents_snapback_and_releases_on_settle_or_expiry() {
+        let t0 = Instant::now();
+        let mut target = Some(120_000_u64);
+        let mut hold = Some(t0 + Duration::from_millis(SEEK_COMMIT_HOLD_MS));
+
+        assert_eq!(
+            resolve_seek_position_ms(5_000, Some(90_000), &mut target, &mut hold, t0),
+            90_000
+        );
+        assert_eq!(
+            resolve_seek_position_ms(
+                5_000,
+                None,
+                &mut target,
+                &mut hold,
+                t0 + Duration::from_millis(100),
+            ),
+            120_000
+        );
+        assert_eq!(target, Some(120_000));
+
+        assert_eq!(
+            resolve_seek_position_ms(
+                119_200,
+                None,
+                &mut target,
+                &mut hold,
+                t0 + Duration::from_millis(150),
+            ),
+            119_200
+        );
+        assert!(target.is_none());
+        assert!(hold.is_none());
+
+        let mut target2 = Some(120_000_u64);
+        let mut hold2 = Some(t0 + Duration::from_millis(SEEK_COMMIT_HOLD_MS));
+        assert_eq!(
+            resolve_seek_position_ms(
+                5_000,
+                None,
+                &mut target2,
+                &mut hold2,
+                t0 + Duration::from_millis(SEEK_COMMIT_HOLD_MS),
+            ),
+            5_000
+        );
+        assert!(target2.is_none());
+    }
+}
+
+fn resolve_seek_position_ms(
+    engine_pos_ms: u64,
+    seek_preview_ms: Option<u64>,
+    seek_target_ms: &mut Option<u64>,
+    seek_snap_hold_until: &mut Option<Instant>,
+    now: Instant,
+) -> u64 {
+    if let Some(preview) = seek_preview_ms {
+        return preview;
+    }
+    if let Some(target) = *seek_target_ms {
+        let settled = engine_pos_ms.abs_diff(target) <= SEEK_SETTLE_TOLERANCE_MS;
+        let expired = seek_snap_hold_until.is_none_or(|until| now >= until);
+        if settled || expired {
+            *seek_target_ms = None;
+            *seek_snap_hold_until = None;
+            return engine_pos_ms;
+        }
+        return target;
+    }
+    engine_pos_ms
 }
