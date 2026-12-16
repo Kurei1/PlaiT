@@ -3442,6 +3442,8 @@ dependencies = [
  "plait-storage",
  "reqwest",
  "rfd",
+ "serde",
+ "serde_json",
  "tokio",
  "tracing",
  "winresource",
