@@ -2,6 +2,7 @@
 .gradle/
 build/
 app/build/
+android/app/build/
 local.properties
 .idea/
 .kotlin/
@@ -11,7 +12,12 @@ local.properties
 *.keystore
 keystore.properties
 .env
+google-services.json
 app/google-services.json
+android/app/google-services.json
+PC/target/
+PC/dist/
+PC/installer/staging/
 install_phone.bat
 screen_*.png
 /maze.jpg

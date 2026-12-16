@@ -1,0 +1,12 @@
+/target
+/dist
+/installer/staging
+Cargo.lock.bak
+*.db
+*.db-wal
+*.db-shm
+/cache
+/downloads
+*.log
+.DS_Store
+Thumbs.db

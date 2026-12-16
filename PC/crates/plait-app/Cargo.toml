@@ -1,0 +1,23 @@
+[package]
+name = "plait-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+plait-core.workspace = true
+plait-storage.workspace = true
+plait-audio.workspace = true
+plait-sources.workspace = true
+plait-ext.workspace = true
+tracing.workspace = true
+iced.workspace = true
+image.workspace = true
+reqwest.workspace = true
+rfd.workspace = true
+dirs.workspace = true
+tokio.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

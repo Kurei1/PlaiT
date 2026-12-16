@@ -1,0 +1,15 @@
+[package]
+name = "plait-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+plait-core.workspace = true
+thiserror.workspace = true
+symphonia.workspace = true
+cpal.workspace = true
+ringbuf.workspace = true
+rand.workspace = true
+reqwest.workspace = true

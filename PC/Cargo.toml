@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/plait-core",
+    "crates/plait-storage",
+    "crates/plait-audio",
+    "crates/plait-sources",
+    "crates/plait-ext",
+    "crates/plait-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+authors = ["PlaiT Contributors"]
+
+[workspace.dependencies]
+plait-core = { path = "crates/plait-core" }
+plait-storage = { path = "crates/plait-storage" }
+plait-audio = { path = "crates/plait-audio" }
+plait-sources = { path = "crates/plait-sources" }
+plait-ext = { path = "crates/plait-ext" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+toml = "0.8"
+
+tokio = { version = "1", features = ["rt-multi-thread", "process", "macros", "sync", "time"] }
+symphonia = { version = "0.5", features = ["mp3", "aac", "isomp4", "flac", "ogg", "vorbis", "wav", "pcm"] }
+cpal = "0.15"
+ringbuf = "0.4"
+rand = "0.8"
+iced = { version = "0.13", features = ["canvas", "image", "svg", "tokio", "advanced"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "ico"] }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "blocking"] }
+rfd = "0.15"
+dirs = "5"

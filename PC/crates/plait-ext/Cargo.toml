@@ -1,0 +1,10 @@
+[package]
+name = "plait-ext"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+plait-core.workspace = true
+thiserror.workspace = true
