@@ -83,7 +83,6 @@ fn main() -> iced::Result {
 enum NavTab {
     Library,
     Search,
-    Feedback,
     Settings,
     Extensions,
 }
@@ -543,8 +542,9 @@ impl PlaitApp {
                 self.open_track_menu_id = None;
                 if tab == NavTab::Settings {
                     self.refresh_ytdlp_available();
-                } else if tab == NavTab::Feedback && !self.feedback_busy {
-                    return self.update(Message::FeedbackRefreshTickets);
+                    if !self.feedback_busy {
+                        return self.update(Message::FeedbackRefreshTickets);
+                    }
                 }
             }
             Message::SelectPlaylist(pid) => {
@@ -2226,7 +2226,6 @@ impl PlaitApp {
         let main_area = match self.tab {
             NavTab::Library => self.view_library(c, s),
             NavTab::Search => self.view_search(c, s),
-            NavTab::Feedback => self.view_feedback(c),
             NavTab::Settings => self.view_settings(c, s),
             NavTab::Extensions => self.view_extensions(c),
         };
@@ -2344,7 +2343,6 @@ impl PlaitApp {
             Space::with_height(10),
             nav_item(s.library, icons::LIBRARY, NavTab::Library),
             nav_item(s.search, icons::SEARCH, NavTab::Search),
-            nav_item(s.feedback, icons::MESSAGE_SQUARE, NavTab::Feedback),
             nav_item(s.settings, icons::SETTINGS, NavTab::Settings),
             nav_item("Extensions", icons::EXTENSIONS, NavTab::Extensions),
             Space::with_height(10),
@@ -3929,9 +3927,17 @@ impl PlaitApp {
         .style(card_style(c))
         .width(Length::Fill);
 
-        scrollable(column![rtext(s.settings).size(22), appearance, backup].spacing(14))
-            .height(Length::Fill)
-            .into()
+        scrollable(
+            column![
+                rtext(s.settings).size(22),
+                appearance,
+                backup,
+                self.view_feedback_section(c, s),
+            ]
+            .spacing(14),
+        )
+        .height(Length::Fill)
+        .into()
     }
 
     fn view_extensions(&self, c: PlaitColors) -> Element<'_, Message> {
@@ -3987,15 +3993,20 @@ impl PlaitApp {
         scrollable(col).height(Length::Fill).into()
     }
 
-    fn view_feedback(&self, c: PlaitColors) -> Element<'_, Message> {
+    fn view_feedback_section(&self, c: PlaitColors, s: &'static Strings) -> Element<'_, Message> {
         let header = row![
-            column![
-                text("Feedback & Support").size(22).color(c.text),
-                text("Send bug reports, feature ideas, questions, or reviews directly to the developer.")
-                    .size(13)
-                    .color(c.text_muted),
+            row![
+                icons::icon(icons::MESSAGE_SQUARE, 18.0, c.primary),
+                column![
+                    rtext(s.feedback).size(16).color(c.text),
+                    text("Send bug reports, feature ideas, questions, or reviews directly to the developer.")
+                        .size(12.5)
+                        .color(c.text_muted),
+                ]
+                .spacing(2),
             ]
-            .spacing(4),
+            .spacing(10)
+            .align_y(Vertical::Center),
             Space::with_width(Length::Fill),
             button(
                 row![
@@ -4006,43 +4017,54 @@ impl PlaitApp {
                 .align_y(Vertical::Center),
             )
             .style(pill_button_style(c, false))
-            .padding([7, 12])
+            .padding([7, 13])
             .on_press(Message::FeedbackRefreshTickets),
         ]
         .align_y(Vertical::Center);
 
-        let mut cat_row = row![].spacing(6).align_y(Vertical::Center);
+        let mut cat_row = row![].spacing(8).align_y(Vertical::Center);
         for cat in TicketCategory::ALL {
             let active = self.feedback_category == cat;
             cat_row = cat_row.push(
                 button(rtext(cat.label()).size(12.5))
                     .style(toggle_pill_style(c, active))
-                    .padding([6, 11])
+                    .padding([7, 14])
                     .on_press(Message::FeedbackSelectCategory(cat)),
             );
         }
 
         let mut composer_col = column![
-            text("New Ticket").size(16).color(c.text),
+            row![
+                text("New Ticket").size(14.5).color(c.text),
+                Space::with_width(Length::Fill),
+            ]
+            .align_y(Vertical::Center),
             cat_row,
         ]
-        .spacing(12);
+        .spacing(11);
 
         if self.feedback_category == TicketCategory::Review {
+            let star_gold = Color::from_rgb8(0xF5, 0xB8, 0x38);
             let mut stars_row = row![text("Rating:").size(13).color(c.text_muted)]
-                .spacing(6)
+                .spacing(4)
                 .align_y(Vertical::Center);
             for step in 1..=5 {
                 let r = step as f32;
-                let active = (self.feedback_rating - r).abs() < 0.25;
+                let filled = r <= self.feedback_rating + 0.01;
+                let star_bytes = if filled {
+                    icons::STAR_FILLED
+                } else {
+                    icons::STAR_OUTLINE
+                };
+                let star_color = if filled { star_gold } else { c.text_muted };
                 stars_row = stars_row.push(
-                    button(text(format!("{step} ★")).size(12.5))
-                        .style(toggle_pill_style(c, active))
-                        .padding([5, 9])
+                    button(icons::icon(star_bytes, 19.0, star_color))
+                        .style(ghost_button_style(star_color, false, star_gold))
+                        .padding([4, 5])
                         .on_press(Message::FeedbackRatingChanged(r)),
                 );
             }
-            stars_row = stars_row.push(
+            stars_row = stars_row.push(Space::with_width(6)).push(
                 text(format!("{:.1} / 5.0", self.feedback_rating))
                     .size(12.5)
                     .color(c.secondary),
@@ -4092,16 +4114,17 @@ impl PlaitApp {
                 .align_y(Vertical::Center),
             );
 
-        let composer_card = container(composer_col)
-            .padding(16)
-            .style(card_style(c))
-            .width(Length::FillPortion(4));
+        let composer_box = container(composer_col)
+            .padding(14)
+            .style(high_card_style(c))
+            .width(Length::Fill);
 
-        let mut tickets_list = column![].spacing(6);
+        let mut section_col = column![header, composer_box].spacing(12);
+
         if self.feedback_cache.tickets.is_empty() {
-            tickets_list = tickets_list.push(
+            section_col = section_col.push(
                 container(
-                    text("No tickets yet. Submit feedback on the left to start a conversation.")
+                    text("No tickets yet. Submit feedback above to start a conversation.")
                         .size(12.5)
                         .color(c.text_muted),
                 )
@@ -4110,6 +4133,7 @@ impl PlaitApp {
                 .width(Length::Fill),
             );
         } else {
+            let mut tickets_list = column![].spacing(6);
             for t in &self.feedback_cache.tickets {
                 let selected =
                     self.feedback_selected_ticket_id.as_deref() == Some(t.id.as_str());
@@ -4134,7 +4158,7 @@ impl PlaitApp {
                                 text(t.status.label()).size(11.5).color(status_color),
                             ]
                             .align_y(Vertical::Center),
-                            rtext(truncate_text(&t.last_message, 68))
+                            rtext(truncate_text(&t.last_message, 64))
                                 .size(12)
                                 .color(c.text_muted),
                         ]
@@ -4146,58 +4170,62 @@ impl PlaitApp {
                     .on_press(Message::FeedbackOpenTicket(t.id.clone())),
                 );
             }
-        }
 
-        let mut thread_col = column![
-            text(format!("My Tickets ({})", self.feedback_cache.tickets.len()))
-                .size(16)
-                .color(c.text),
-            scrollable(tickets_list).height(Length::Fixed(185.0)),
-        ]
-        .spacing(10);
+            let tickets_box = container(
+                column![
+                    text(format!("My Tickets ({})", self.feedback_cache.tickets.len()))
+                        .size(14.5)
+                        .color(c.text),
+                    scrollable(tickets_list).height(Length::Fixed(210.0)),
+                ]
+                .spacing(8),
+            )
+            .padding(14)
+            .style(high_card_style(c))
+            .width(Length::FillPortion(4));
 
-        if let Some(sel_id) = &self.feedback_selected_ticket_id {
-            if let Some(ticket) = self
-                .feedback_cache
-                .tickets
-                .iter()
-                .find(|t| t.id == *sel_id)
-            {
-                let mut msgs_col = column![].spacing(6);
-                let msgs = self
+            let mut thread_col = column![].spacing(8);
+            if let Some(sel_id) = &self.feedback_selected_ticket_id {
+                if let Some(ticket) = self
                     .feedback_cache
-                    .messages
-                    .get(sel_id)
-                    .map(|v| v.as_slice())
-                    .unwrap_or(&[]);
-                if msgs.is_empty() {
-                    msgs_col = msgs_col.push(
-                        text("Loading messages...")
-                            .size(12)
-                            .color(c.text_muted),
-                    );
-                } else {
-                    for m in msgs {
-                        let is_admin = m.sender.eq_ignore_ascii_case("admin");
-                        let sender_label = if is_admin { "Developer" } else { "You" };
-                        let sender_color = if is_admin { c.secondary } else { c.primary };
+                    .tickets
+                    .iter()
+                    .find(|t| t.id == *sel_id)
+                {
+                    let mut msgs_col = column![].spacing(6);
+                    let msgs = self
+                        .feedback_cache
+                        .messages
+                        .get(sel_id)
+                        .map(|v| v.as_slice())
+                        .unwrap_or(&[]);
+                    if msgs.is_empty() {
                         msgs_col = msgs_col.push(
-                            container(
-                                column![
-                                    text(sender_label).size(11.5).color(sender_color),
-                                    rtext(&m.body).size(13).color(c.text),
-                                ]
-                                .spacing(3),
-                            )
-                            .padding([8, 11])
-                            .style(high_card_style(c))
-                            .width(Length::Fill),
+                            text("Loading messages...")
+                                .size(12)
+                                .color(c.text_muted),
                         );
+                    } else {
+                        for m in msgs {
+                            let is_admin = m.sender.eq_ignore_ascii_case("admin");
+                            let sender_label = if is_admin { "Developer" } else { "You" };
+                            let sender_color = if is_admin { c.secondary } else { c.primary };
+                            msgs_col = msgs_col.push(
+                                container(
+                                    column![
+                                        text(sender_label).size(11.5).color(sender_color),
+                                        rtext(&m.body).size(13).color(c.text),
+                                    ]
+                                    .spacing(3),
+                                )
+                                .padding([8, 11])
+                                .style(card_style(c))
+                                .width(Length::Fill),
+                            );
+                        }
                     }
-                }
 
-                thread_col = thread_col.push(
-                    column![
+                    thread_col = thread_col.push(
                         row![
                             rtext(if ticket.subject.is_empty() {
                                 ticket.category.label().to_string()
@@ -4212,58 +4240,64 @@ impl PlaitApp {
                                 .color(c.text_muted),
                         ]
                         .align_y(Vertical::Center),
-                        scrollable(msgs_col).height(Length::Fixed(185.0)),
-                    ]
-                    .spacing(6),
-                );
+                    );
+                    thread_col = thread_col.push(
+                        scrollable(msgs_col).height(Length::Fixed(165.0)),
+                    );
 
-                if ticket.status != TicketStatus::Closed {
-                    thread_col = thread_col.push(
-                        row![
-                            text_input("Write a follow-up reply...", &self.feedback_reply_input)
-                                .on_input(Message::FeedbackReplyChanged)
-                                .on_submit(Message::FeedbackSendReply)
-                                .size(13)
-                                .padding(9)
-                                .width(Length::Fill),
-                            button(
-                                row![
-                                    icons::icon(icons::SEND, 13.5, Color::WHITE),
-                                    text(if self.feedback_sending { "..." } else { "Reply" })
-                                        .size(12.5),
-                                ]
-                                .spacing(5)
-                                .align_y(Vertical::Center),
-                            )
-                            .style(primary_button_style(c))
-                            .padding([8, 13])
-                            .on_press(Message::FeedbackSendReply),
-                        ]
-                        .spacing(8)
-                        .align_y(Vertical::Center),
-                    );
-                } else {
-                    thread_col = thread_col.push(
-                        text("This ticket is closed.")
-                            .size(12)
-                            .color(c.text_muted),
-                    );
+                    if ticket.status != TicketStatus::Closed {
+                        thread_col = thread_col.push(
+                            row![
+                                text_input("Write a follow-up reply...", &self.feedback_reply_input)
+                                    .on_input(Message::FeedbackReplyChanged)
+                                    .on_submit(Message::FeedbackSendReply)
+                                    .size(13)
+                                    .padding(9)
+                                    .width(Length::Fill),
+                                button(
+                                    row![
+                                        icons::icon(icons::SEND, 13.5, Color::WHITE),
+                                        text(if self.feedback_sending { "..." } else { "Reply" })
+                                            .size(12.5),
+                                    ]
+                                    .spacing(5)
+                                    .align_y(Vertical::Center),
+                                )
+                                .style(primary_button_style(c))
+                                .padding([8, 13])
+                                .on_press(Message::FeedbackSendReply),
+                            ]
+                            .spacing(8)
+                            .align_y(Vertical::Center),
+                        );
+                    } else {
+                        thread_col = thread_col.push(
+                            text("This ticket is closed.")
+                                .size(12)
+                                .color(c.text_muted),
+                        );
+                    }
                 }
+            } else {
+                thread_col = thread_col.push(
+                    text("Select a ticket on the left to view replies.")
+                        .size(12.5)
+                        .color(c.text_muted),
+                );
             }
+
+            let thread_box = container(thread_col)
+                .padding(14)
+                .style(high_card_style(c))
+                .width(Length::FillPortion(6));
+
+            section_col = section_col.push(row![tickets_box, thread_box].spacing(12));
         }
 
-        let tickets_card = container(thread_col)
-            .padding(16)
+        container(section_col)
+            .padding(18)
             .style(card_style(c))
-            .width(Length::FillPortion(6));
-
-        let body_row = row![composer_card, tickets_card]
-            .spacing(16)
-            .height(Length::Fill);
-
-        column![header, body_row]
-            .spacing(14)
-            .height(Length::Fill)
+            .width(Length::Fill)
             .into()
     }
 
