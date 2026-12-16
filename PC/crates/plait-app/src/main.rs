@@ -71,6 +71,7 @@ fn main() -> iced::Result {
     iced::application(PlaitApp::title, PlaitApp::update, PlaitApp::view)
         .subscription(PlaitApp::subscription)
         .theme(PlaitApp::theme)
+        .antialiasing(true)
         .window(iced::window::Settings {
             size: iced::Size::new(1220.0, 780.0),
             icon: load_window_icon(),
@@ -1003,12 +1004,19 @@ impl PlaitApp {
                 self.navigate_queue(AudioCommand::Previous);
             }
             Message::SeekPreview(ms) => {
-                let target_ms = ms.max(0.0) as u64;
+                if self.snap.duration_ms == 0 {
+                    return Task::none();
+                }
+                let target_ms = (ms.max(0.0) as u64).min(self.snap.duration_ms);
                 self.seek_preview_ms = Some(target_ms);
                 self.snap.position_ms = target_ms;
             }
             Message::SeekCommit(ms) => {
-                let target_ms = ms.max(0.0) as u64;
+                if self.snap.duration_ms == 0 {
+                    self.seek_preview_ms = None;
+                    return Task::none();
+                }
+                let target_ms = (ms.max(0.0) as u64).min(self.snap.duration_ms);
                 self.seek_preview_ms = None;
                 self.snap.position_ms = target_ms;
                 self.seek_target_ms = Some(target_ms);
@@ -4380,8 +4388,8 @@ impl PlaitApp {
             row![
                 button(icons::icon(
                     icons::SHUFFLE,
-                    15.0,
-                    if self.snap.shuffle { palette.c2 } else { Color::from_rgba(1.0, 1.0, 1.0, 0.75) }
+                    16.0,
+                    if self.snap.shuffle { palette.c2 } else { Color::from_rgba(1.0, 1.0, 1.0, 0.78) }
                 ))
                 .style(ghost_button_style(Color::WHITE, self.snap.shuffle, palette.c2))
                 .padding(6)
@@ -4397,13 +4405,13 @@ impl PlaitApp {
                 button(if self.resolving_track_id.is_some() {
                     spinner_icon(
                         self.spinner_phase,
-                        17.0,
+                        18.0,
                         Color::from_rgb(0.086, 0.039, 0.212),
                     )
                 } else {
                     icons::icon(
                         if self.snap.is_playing { icons::PAUSE } else { icons::PLAY },
-                        17.0,
+                        18.0,
                         Color::from_rgb(0.086, 0.039, 0.212),
                     )
                     .into()

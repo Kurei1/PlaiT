@@ -391,18 +391,22 @@ impl<Message: Clone> Program<Message> for SmoothSlider<Message> {
         let thumb_cx = track_x + track_w * frac;
         let thumb_cy = bounds.height * 0.5;
         if active {
-            let halo = Path::circle(Point::new(thumb_cx, thumb_cy), 10.0);
-            frame.fill(&halo, with_alpha(self.thumb_color, 0.22));
+            let halo = Path::circle(Point::new(thumb_cx, thumb_cy), 9.5);
+            frame.fill(&halo, with_alpha(self.thumb_color, 0.16));
         }
-        let thumb_r = if state.is_dragging {
-            7.2
-        } else if state.hover_frac.is_some() {
+        let thumb_r = if state.is_dragging || state.hover_frac.is_some() {
             6.5
         } else {
-            5.2
+            5.5
         };
         let thumb = Path::circle(Point::new(thumb_cx, thumb_cy), thumb_r);
         frame.fill(&thumb, self.thumb_color);
+        frame.stroke(
+            &thumb,
+            Stroke::default()
+                .with_color(Color::from_rgba(0.0, 0.0, 0.0, 0.25))
+                .with_width(1.0),
+        );
 
         vec![frame.into_geometry()]
     }

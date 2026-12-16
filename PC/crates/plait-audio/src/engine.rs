@@ -25,7 +25,7 @@ use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
-use symphonia::core::units::Time;
+use symphonia::core::units::{Time, TimeBase};
 
 const RANGE_CHUNK_SIZE: u64 = 524_288;
 const MAX_CACHED_CHUNKS: usize = 32;
@@ -314,6 +314,36 @@ impl MediaSource for UnseekableFile {
     }
 }
 
+fn is_googlevideo_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    lower.contains("googlevideo.com/")
+}
+
+fn build_query_range_url(url: &str, start: u64, end: u64) -> String {
+    let (base, query_opt) = match url.split_once('?') {
+        Some((b, q)) => (b, Some(q)),
+        None => (url, None),
+    };
+    let mut kept_params: Vec<&str> = Vec::new();
+    if let Some(q) = query_opt {
+        for part in q.split('&') {
+            if part.is_empty() {
+                continue;
+            }
+            let key = part.split_once('=').map(|(k, _)| k).unwrap_or(part);
+            if !key.eq_ignore_ascii_case("range") {
+                kept_params.push(part);
+            }
+        }
+    }
+    let range_param = format!("range={start}-{end}");
+    if kept_params.is_empty() {
+        format!("{base}?{range_param}")
+    } else {
+        format!("{base}?{}&{range_param}", kept_params.join("&"))
+    }
+}
+
 struct HttpRangeMediaSource {
     url: String,
     pos: u64,
@@ -322,6 +352,7 @@ struct HttpRangeMediaSource {
     cancelled: Arc<AtomicBool>,
     last_error: Arc<Mutex<Option<StreamErrorKind>>>,
     range_ignored: bool,
+    use_query_range: bool,
 }
 
 impl HttpRangeMediaSource {
@@ -337,6 +368,7 @@ impl HttpRangeMediaSource {
             cancelled,
             last_error: Arc::new(Mutex::new(None)),
             range_ignored: false,
+            use_query_range: false,
         };
         src.fetch_chunk(0)?;
         Ok(src)
@@ -451,17 +483,23 @@ impl HttpRangeMediaSource {
                 return Err(StreamErrorKind::Cancelled);
             }
 
-            let client = if self.range_ignored {
+            let client = if self.range_ignored && !self.use_query_range {
                 full_stream_http_client()
             } else {
                 shared_http_client()
             };
 
-            let mut resp = match client
-                .get(&self.url)
-                .header("Range", format!("bytes={start}-{end}"))
-                .send()
-            {
+            let req_by_query = self.use_query_range;
+            let req = if req_by_query {
+                let ranged_url = build_query_range_url(&self.url, start, end);
+                client.get(&ranged_url)
+            } else {
+                client
+                    .get(&self.url)
+                    .header("Range", format!("bytes={start}-{end}"))
+            };
+
+            let mut resp = match req.send() {
                 Ok(r) => r,
                 Err(e) => {
                     if self.is_cancelled() {
@@ -477,6 +515,10 @@ impl HttpRangeMediaSource {
             match classify_http_status(status) {
                 HttpStatusAction::Success => {}
                 HttpStatusAction::ExpiredOrForbidden => {
+                    if !req_by_query && is_googlevideo_url(&self.url) {
+                        self.use_query_range = true;
+                        continue;
+                    }
                     return Err(StreamErrorKind::ExpiredOrForbidden(format!(
                         "Stream URL expired or forbidden (HTTP {status})"
                     )));
@@ -525,14 +567,14 @@ impl HttpRangeMediaSource {
                     .and_then(parse_content_range_total)
                 {
                     self.total_len = Some(total);
-                } else if status == reqwest::StatusCode::OK {
+                } else if status == reqwest::StatusCode::OK && !req_by_query {
                     if let Some(len) = resp_content_len {
                         self.total_len = Some(len);
                     }
                 }
             }
 
-            if status == reqwest::StatusCode::OK {
+            if status == reqwest::StatusCode::OK && !req_by_query {
                 self.range_ignored = true;
 
                 if chunk_idx > 0 {
@@ -950,6 +992,7 @@ struct ActiveDecoder {
     track_id: u32,
     src_sample_rate: u32,
     src_channels: usize,
+    time_base: Option<TimeBase>,
     duration_ms: u64,
     pcm_stereo: VecDeque<f32>,
     eof: bool,
@@ -1063,6 +1106,7 @@ impl ActiveDecoder {
             .default_track()
             .ok_or_else(|| StreamErrorKind::Decode("No playable audio stream found".to_string()))?;
         let track_id = track.id;
+        let time_base = track.codec_params.time_base;
         let src_sample_rate = track.codec_params.sample_rate.unwrap_or(44_100);
         let src_channels = track
             .codec_params
@@ -1089,6 +1133,7 @@ impl ActiveDecoder {
             track_id,
             src_sample_rate,
             src_channels,
+            time_base,
             duration_ms,
             pcm_stereo: VecDeque::with_capacity(16_384),
             eof: false,
@@ -1118,30 +1163,61 @@ impl ActiveDecoder {
             .and_then(|slot| slot.lock().ok().and_then(|mut g| g.take()))
     }
 
-    fn seek_ms(&mut self, target_ms: u64) {
+    fn seek_ms(&mut self, target_ms: u64) -> Result<(), StreamErrorKind> {
         let clamped_ms = if self.duration_ms > 0 {
             target_ms.min(self.duration_ms)
         } else {
             target_ms
         };
         let time = Time::from(clamped_ms as f64 / 1000.0);
-        if self
+        let seek_res = self
             .format
             .seek(
-                SeekMode::Accurate,
+                SeekMode::Coarse,
                 SeekTo::Time {
                     time,
                     track_id: Some(self.track_id),
                 },
             )
-            .is_ok()
-        {
-            self.decoder.reset();
-            self.pcm_stereo.clear();
-            self.eof = false;
-            self.primed = false;
-            self.resample_phase = 0.0;
-            self.decoded_frames = clamped_ms.saturating_mul(u64::from(self.src_sample_rate)) / 1000;
+            .or_else(|_| {
+                self.format.seek(
+                    SeekMode::Accurate,
+                    SeekTo::Time {
+                        time,
+                        track_id: Some(self.track_id),
+                    },
+                )
+            });
+        match seek_res {
+            Ok(seeked) => {
+                self.decoder.reset();
+                self.pcm_stereo.clear();
+                self.eof = false;
+                self.primed = false;
+                self.resample_phase = 0.0;
+                let actual_ms = self
+                    .time_base
+                    .filter(|tb| tb.numer > 0 && tb.denom > 0)
+                    .map(|tb| {
+                        let t = tb.calc_time(seeked.actual_ts);
+                        t.seconds
+                            .saturating_mul(1000)
+                            .saturating_add((t.frac * 1000.0).round() as u64)
+                    })
+                    .unwrap_or(clamped_ms);
+                self.decoded_frames =
+                    actual_ms.saturating_mul(u64::from(self.src_sample_rate)) / 1000;
+                Ok(())
+            }
+            Err(err) => {
+                if self.was_cancelled() {
+                    return Err(StreamErrorKind::Cancelled);
+                }
+                if let Some(stream_err) = self.take_stream_error() {
+                    return Err(stream_err);
+                }
+                Err(StreamErrorKind::Decode(format!("Seek failed: {err}")))
+            }
         }
     }
 
@@ -1444,6 +1520,7 @@ struct EngineState {
     last_error: Option<String>,
     needs_resolve: Option<Track>,
     retried_expired_track_id: Option<i64>,
+    pending_resume_seek_ms: Option<u64>,
     cancel_slot: Arc<CancelSlot>,
 }
 
@@ -1472,6 +1549,7 @@ impl EngineState {
             last_error,
             needs_resolve: None,
             retried_expired_track_id: None,
+            pending_resume_seek_ms: None,
             cancel_slot,
         }
     }
@@ -1566,7 +1644,15 @@ impl EngineState {
                 self.is_playing = false;
                 self.needs_resolve = None;
             }
-            TrackOpenOutcome::Opened(dec) => {
+            TrackOpenOutcome::Opened(mut dec) => {
+                if let Some(resume_ms) = self.pending_resume_seek_ms.take() {
+                    if let Err(StreamErrorKind::ExpiredOrForbidden(msg)) = dec.seek_ms(resume_ms) {
+                        if let Some(track_id) = self.queue.current().map(|t| t.id) {
+                            self.handle_expired_remote(track_id, msg);
+                            return;
+                        }
+                    }
+                }
                 self.decoder = Some(dec);
                 self.is_playing = true;
                 self.needs_resolve = None;
@@ -1604,6 +1690,7 @@ impl EngineState {
                 self.queue.set_tracks(tracks, start_index);
                 self.last_error = None;
                 self.retried_expired_track_id = None;
+                self.pending_resume_seek_ms = None;
                 self.ensure_output_ready();
                 self.apply_open_current();
             }
@@ -1701,18 +1788,45 @@ impl EngineState {
                 self.is_playing = false;
                 self.decoder = None;
                 self.needs_resolve = None;
+                self.pending_resume_seek_ms = None;
                 self.waveform = [0.0; WAVEFORM_BARS];
             }
             AudioCommand::SeekMs(ms) => {
-                if let Some(dec) = &mut self.decoder {
-                    dec.seek_ms(ms);
+                let seek_res = self.decoder.as_mut().map(|dec| dec.seek_ms(ms));
+                if let Some(Err(err)) = seek_res {
+                    match err {
+                        StreamErrorKind::Cancelled => {}
+                        StreamErrorKind::ExpiredOrForbidden(msg) => {
+                            if let Some(track_id) = self.queue.current().map(|t| t.id) {
+                                self.pending_resume_seek_ms = Some(ms);
+                                self.handle_expired_remote(track_id, msg);
+                            }
+                        }
+                        other => {
+                            self.last_error = Some(other.into_message());
+                        }
+                    }
                 }
             }
             AudioCommand::SeekRelativeMs(delta) => {
-                if let Some(dec) = &mut self.decoder {
+                let seek_info = self.decoder.as_mut().map(|dec| {
                     let cur = dec.position_ms() as i64;
                     let target = (cur + delta).max(0) as u64;
-                    dec.seek_ms(target);
+                    (target, dec.seek_ms(target))
+                });
+                if let Some((target, Err(err))) = seek_info {
+                    match err {
+                        StreamErrorKind::Cancelled => {}
+                        StreamErrorKind::ExpiredOrForbidden(msg) => {
+                            if let Some(track_id) = self.queue.current().map(|t| t.id) {
+                                self.pending_resume_seek_ms = Some(target);
+                                self.handle_expired_remote(track_id, msg);
+                            }
+                        }
+                        other => {
+                            self.last_error = Some(other.into_message());
+                        }
+                    }
                 }
             }
             AudioCommand::Next => {
@@ -1720,6 +1834,7 @@ impl EngineState {
                 if self.queue.next(false).is_some() {
                     self.last_error = None;
                     self.retried_expired_track_id = None;
+                    self.pending_resume_seek_ms = None;
                     self.ensure_output_ready();
                     self.apply_open_current();
                 }
@@ -1734,8 +1849,7 @@ impl EngineState {
                     if self.decoder.as_ref().is_some_and(ActiveDecoder::was_cancelled) {
                         self.last_error = None;
                         self.apply_open_current();
-                    } else if let Some(dec) = &mut self.decoder {
-                        dec.clear_cancelled();
+                    } else {
                         let start_ms = self
                             .kf_ctrl
                             .keyframe
@@ -1743,13 +1857,17 @@ impl EngineState {
                             .and_then(|k| k.start_ms)
                             .unwrap_or(0)
                             .max(0) as u64;
-                        dec.seek_ms(start_ms);
+                        if let Some(dec) = &mut self.decoder {
+                            dec.clear_cancelled();
+                            let _ = dec.seek_ms(start_ms);
+                        }
                     }
                 } else {
                     self.cancel_slot.cancel_current();
                     if self.queue.previous().is_some() {
                         self.last_error = None;
                         self.retried_expired_track_id = None;
+                        self.pending_resume_seek_ms = None;
                         self.ensure_output_ready();
                         self.apply_open_current();
                     }
@@ -1901,11 +2019,12 @@ fn run_engine_loop(
         } else if track_finished {
             if state.queue.next(true).is_some() {
                 state.retried_expired_track_id = None;
+                state.pending_resume_seek_ms = None;
                 state.apply_open_current();
             } else {
                 state.is_playing = false;
                 if let Some(dec) = &mut state.decoder {
-                    dec.seek_ms(0);
+                    let _ = dec.seek_ms(0);
                 }
             }
         }
@@ -1982,7 +2101,7 @@ fn open_current_track(
             let kf = keyframes.get(&track.id).cloned();
             if let Some(start_ms) = kf.as_ref().and_then(|k| k.start_ms) {
                 if start_ms > 0 {
-                    dec.seek_ms(start_ms as u64);
+                    let _ = dec.seek_ms(start_ms as u64);
                 }
             }
             kf_ctrl.set_keyframe(kf);
@@ -2373,6 +2492,31 @@ mod tests {
                 .as_ref()
                 .and_then(|t| t.local_uri.as_deref()),
             Some("C:/definitely/missing/resolved_12345.mp3")
+        );
+    }
+
+    #[test]
+    fn googlevideo_query_range_builder_replaces_existing_range_param() {
+        assert!(is_googlevideo_url(
+            "https://rr3---sn-4g5e6nsz.googlevideo.com/videoplayback?expire=123&range=0-100"
+        ));
+        assert!(!is_googlevideo_url("https://example.com/audio.mp3"));
+
+        assert_eq!(
+            build_query_range_url(
+                "https://rr3---sn.googlevideo.com/videoplayback?expire=1&range=0-10&mime=audio/mp4",
+                524288,
+                1048575
+            ),
+            "https://rr3---sn.googlevideo.com/videoplayback?expire=1&mime=audio/mp4&range=524288-1048575"
+        );
+        assert_eq!(
+            build_query_range_url(
+                "https://rr3---sn.googlevideo.com/videoplayback",
+                0,
+                524287
+            ),
+            "https://rr3---sn.googlevideo.com/videoplayback?range=0-524287"
         );
     }
 }

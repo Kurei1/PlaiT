@@ -1,7 +1,7 @@
 //! Crisp inline SVG icons and exact PlaiT vector logo (zero missing font glyphs).
 
 use iced::widget::svg::{self, Handle, Svg};
-use iced::{Color, Length};
+use iced::{Color, ContentFit, Length};
 
 const PLAIT_LOGO_SVG: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <defs>
@@ -59,6 +59,7 @@ pub fn plait_logo<'a>(size: f32) -> Svg<'a> {
     svg::Svg::new(Handle::from_memory(PLAIT_LOGO_SVG))
         .width(Length::Fixed(size))
         .height(Length::Fixed(size))
+        .content_fit(ContentFit::Contain)
 }
 
 /// Renders a crisp monochrome SVG icon tinted with `color`.
@@ -66,5 +67,6 @@ pub fn icon<'a>(bytes: &'static [u8], size: f32, color: Color) -> Svg<'a> {
     svg::Svg::new(Handle::from_memory(bytes))
         .width(Length::Fixed(size))
         .height(Length::Fixed(size))
+        .content_fit(ContentFit::Contain)
         .style(move |_theme, _status| svg::Style { color: Some(color) })
 }

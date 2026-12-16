@@ -495,9 +495,9 @@ pub fn circle_play_style(p: AuroraPalette) -> impl Fn(&Theme, button::Status) ->
                 radius: Radius::from(99.0),
             },
             shadow: Shadow {
-                color: with_alpha(p.c1, 0.45),
+                color: with_alpha(p.c1, 0.28),
                 offset: Vector::new(0.0, 2.0),
-                blur_radius: 16.0,
+                blur_radius: 10.0,
             },
         }
     }
