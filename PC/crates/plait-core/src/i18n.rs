@@ -61,6 +61,7 @@ pub struct Strings {
     pub following: &'static str,
     pub play: &'static str,
     pub pause: &'static str,
+    pub feedback: &'static str,
 }
 
 impl Strings {
@@ -85,6 +86,7 @@ const EN_STRINGS: Strings = Strings {
     following: "Following",
     play: "Play",
     pause: "Pause",
+    feedback: "Feedback",
 };
 
 const FR_STRINGS: Strings = Strings {
@@ -98,6 +100,7 @@ const FR_STRINGS: Strings = Strings {
     following: "Abonnements",
     play: "Lire",
     pause: "Pause",
+    feedback: "Retours",
 };
 
 const AR_STRINGS: Strings = Strings {
@@ -111,4 +114,5 @@ const AR_STRINGS: Strings = Strings {
     following: "المتابَعون",
     play: "تشغيل",
     pause: "إيقاف مؤقت",
+    feedback: "التواصل والدعم",
 };

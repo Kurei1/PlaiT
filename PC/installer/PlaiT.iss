@@ -42,3 +42,37 @@ Name: "{autodesktop}\PlaiT PC"; Filename: "{app}\PlaiT.exe"; IconFilename: "{app
 
 [Run]
 Filename: "{app}\PlaiT.exe"; Description: "{cm:LaunchProgram,PlaiT PC}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  MemberPingSent: Boolean;
+  MemberHttpReq: Variant;
+
+procedure PingMemberRegister;
+begin
+  if MemberPingSent then
+    Exit;
+  MemberPingSent := True;
+  try
+    MemberHttpReq := CreateOleObject('WinHttp.WinHttpRequest.5.1');
+    MemberHttpReq.SetTimeouts(4000, 4000, 4000, 5000);
+    MemberHttpReq.Open('POST', 'https://kurei.kureiuser.workers.dev/api/member-register', True);
+    MemberHttpReq.SetRequestHeader('Content-Type', 'application/json; charset=utf-8');
+    MemberHttpReq.SetRequestHeader('User-Agent', 'PlaiT-PC-Setup/0.1.0');
+    MemberHttpReq.Send('{"app_id":"plaitpc"}');
+  except
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  if CurPageID = wpLicense then
+    PingMemberRegister;
+  Result := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    PingMemberRegister;
+end;

@@ -2,11 +2,16 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod feedback;
 mod icons;
 mod theme;
 mod thumbs;
 mod waveform;
 
+use feedback::{
+    create_ticket, fetch_messages, load_cache, refresh_tickets, send_reply, FeedbackCache,
+    FeedbackMessage, TicketCategory, TicketStatus,
+};
 use iced::alignment::Vertical;
 use iced::time::every;
 use iced::widget::{
@@ -78,6 +83,7 @@ fn main() -> iced::Result {
 enum NavTab {
     Library,
     Search,
+    Feedback,
     Settings,
     Extensions,
 }
@@ -231,6 +237,20 @@ enum Message {
     ImportBackup,
     BackupImportFileRead(Result<Option<String>, String>),
     DismissBanner,
+    // Feedback & Support Tickets
+    FeedbackSelectCategory(TicketCategory),
+    FeedbackSubjectChanged(String),
+    FeedbackBodyChanged(String),
+    FeedbackRatingChanged(f32),
+    FeedbackSubmit,
+    FeedbackSubmitted(Result<(FeedbackCache, feedback::FeedbackTicket), String>),
+    FeedbackRefreshTickets,
+    FeedbackTicketsRefreshed(Result<FeedbackCache, String>),
+    FeedbackOpenTicket(String),
+    FeedbackMessagesLoaded(String, Result<(FeedbackCache, Vec<FeedbackMessage>), String>),
+    FeedbackReplyChanged(String),
+    FeedbackSendReply,
+    FeedbackReplySent(String, Result<(FeedbackCache, Vec<FeedbackMessage>), String>),
 }
 
 struct PlaitApp {
@@ -318,6 +338,18 @@ struct PlaitApp {
 
     // Backup toggles
     backup_sel: BackupSelection,
+
+    // Feedback & Support Tickets state
+    feedback_cache_path: PathBuf,
+    feedback_cache: FeedbackCache,
+    feedback_category: TicketCategory,
+    feedback_subject: String,
+    feedback_body: String,
+    feedback_rating: f32,
+    feedback_selected_ticket_id: Option<String>,
+    feedback_reply_input: String,
+    feedback_busy: bool,
+    feedback_sending: bool,
 }
 
 impl PlaitApp {
@@ -330,6 +362,9 @@ impl PlaitApp {
         let cache_dir = base_dir.join("cache");
         let audio_cache_dir = cache_dir.join("audio");
         let downloads_dir = base_dir.join("downloads");
+        let feedback_cache_path = base_dir.join("feedback_cache.json");
+        let feedback_cache = load_cache(&feedback_cache_path);
+        let initial_ticket_id = feedback_cache.tickets.first().map(|t| t.id.clone());
         let _ = std::fs::create_dir_all(&audio_cache_dir);
 
         let (db, startup_error) = match Database::open(&db_path) {
@@ -440,6 +475,16 @@ impl PlaitApp {
             channel_continuation: None,
             followed: Vec::new(),
             backup_sel: BackupSelection::default(),
+            feedback_cache_path,
+            feedback_cache,
+            feedback_category: TicketCategory::Bug,
+            feedback_subject: String::new(),
+            feedback_body: String::new(),
+            feedback_rating: 5.0,
+            feedback_selected_ticket_id: initial_ticket_id,
+            feedback_reply_input: String::new(),
+            feedback_busy: false,
+            feedback_sending: false,
         };
 
         app.ensure_favourites_playlist();
@@ -471,6 +516,8 @@ impl PlaitApp {
             || self.channel_loading
             || self.importing_url
             || !self.downloading_ids.is_empty()
+            || self.feedback_busy
+            || self.feedback_sending
             || self.has_pending_debounces()
         {
             every(Duration::from_millis(90)).map(|_| Message::Tick)
@@ -496,6 +543,8 @@ impl PlaitApp {
                 self.open_track_menu_id = None;
                 if tab == NavTab::Settings {
                     self.refresh_ytdlp_available();
+                } else if tab == NavTab::Feedback && !self.feedback_busy {
+                    return self.update(Message::FeedbackRefreshTickets);
                 }
             }
             Message::SelectPlaylist(pid) => {
@@ -1729,6 +1778,149 @@ impl PlaitApp {
                 }
                 self.audio.send(AudioCommand::ClearError);
             }
+            Message::FeedbackSelectCategory(cat) => {
+                self.feedback_category = cat;
+            }
+            Message::FeedbackSubjectChanged(s) => {
+                self.feedback_subject = s;
+            }
+            Message::FeedbackBodyChanged(s) => {
+                self.feedback_body = s;
+            }
+            Message::FeedbackRatingChanged(r) => {
+                self.feedback_rating = ((r * 2.0).round() / 2.0).clamp(0.5, 5.0);
+            }
+            Message::FeedbackSubmit => {
+                if self.feedback_sending {
+                    return Task::none();
+                }
+                if self.feedback_body.trim().is_empty() {
+                    self.status_banner =
+                        Some("Please enter a message before sending feedback.".into());
+                    return Task::none();
+                }
+                self.feedback_sending = true;
+                let cache_path = self.feedback_cache_path.clone();
+                let category = self.feedback_category;
+                let subject = self.feedback_subject.clone();
+                let body = self.feedback_body.clone();
+                let rating = if category == TicketCategory::Review {
+                    Some(self.feedback_rating)
+                } else {
+                    None
+                };
+                return Task::perform(
+                    create_ticket(cache_path, category, subject, body, rating),
+                    Message::FeedbackSubmitted,
+                );
+            }
+            Message::FeedbackSubmitted(res) => {
+                self.feedback_sending = false;
+                match res {
+                    Ok((cache, ticket)) => {
+                        self.feedback_selected_ticket_id = Some(ticket.id.clone());
+                        self.feedback_cache = cache;
+                        self.feedback_subject.clear();
+                        self.feedback_body.clear();
+                        self.status_banner =
+                            Some("Feedback sent! Thank you for helping improve PlaiT.".into());
+                    }
+                    Err(err) => {
+                        self.status_banner = Some(err);
+                    }
+                }
+            }
+            Message::FeedbackRefreshTickets => {
+                if self.feedback_busy {
+                    return Task::none();
+                }
+                self.feedback_busy = true;
+                let cache_path = self.feedback_cache_path.clone();
+                return Task::perform(refresh_tickets(cache_path), Message::FeedbackTicketsRefreshed);
+            }
+            Message::FeedbackTicketsRefreshed(res) => {
+                self.feedback_busy = false;
+                match res {
+                    Ok(cache) => {
+                        let first_id = cache.tickets.first().map(|t| t.id.clone());
+                        self.feedback_cache = cache;
+                        if let Some(sel) = self.feedback_selected_ticket_id.clone() {
+                            if self.feedback_cache.tickets.iter().any(|t| t.id == sel) {
+                                return self.update(Message::FeedbackOpenTicket(sel));
+                            }
+                        }
+                        self.feedback_selected_ticket_id = first_id.clone();
+                        if let Some(id) = first_id {
+                            return self.update(Message::FeedbackOpenTicket(id));
+                        }
+                    }
+                    Err(err) => {
+                        self.status_banner = Some(err);
+                    }
+                }
+            }
+            Message::FeedbackOpenTicket(ticket_id) => {
+                self.feedback_selected_ticket_id = Some(ticket_id.clone());
+                self.feedback_busy = true;
+                let cache_path = self.feedback_cache_path.clone();
+                return Task::perform(
+                    async move {
+                        let res = fetch_messages(cache_path, ticket_id.clone()).await;
+                        (ticket_id, res)
+                    },
+                    |(id, res)| Message::FeedbackMessagesLoaded(id, res),
+                );
+            }
+            Message::FeedbackMessagesLoaded(_ticket_id, res) => {
+                self.feedback_busy = false;
+                match res {
+                    Ok((cache, _msgs)) => {
+                        self.feedback_cache = cache;
+                    }
+                    Err(err) => {
+                        self.status_banner = Some(err);
+                    }
+                }
+            }
+            Message::FeedbackReplyChanged(s) => {
+                self.feedback_reply_input = s;
+            }
+            Message::FeedbackSendReply => {
+                if self.feedback_sending {
+                    return Task::none();
+                }
+                let Some(ticket_id) = self.feedback_selected_ticket_id.clone() else {
+                    return Task::none();
+                };
+                if self.feedback_reply_input.trim().is_empty() {
+                    return Task::none();
+                }
+                self.feedback_sending = true;
+                let cache_path = self.feedback_cache_path.clone();
+                let body = self.feedback_reply_input.clone();
+                return Task::perform(
+                    async move {
+                        let res = send_reply(cache_path, ticket_id.clone(), body).await;
+                        (ticket_id, res)
+                    },
+                    |(id, res)| Message::FeedbackReplySent(id, res),
+                );
+            }
+            Message::FeedbackReplySent(ticket_id, res) => {
+                self.feedback_sending = false;
+                match res {
+                    Ok((cache, _msgs)) => {
+                        self.feedback_cache = cache;
+                        self.feedback_reply_input.clear();
+                        if self.feedback_selected_ticket_id.is_none() {
+                            self.feedback_selected_ticket_id = Some(ticket_id);
+                        }
+                    }
+                    Err(err) => {
+                        self.status_banner = Some(err);
+                    }
+                }
+            }
         }
         Task::none()
     }
@@ -2034,6 +2226,7 @@ impl PlaitApp {
         let main_area = match self.tab {
             NavTab::Library => self.view_library(c, s),
             NavTab::Search => self.view_search(c, s),
+            NavTab::Feedback => self.view_feedback(c),
             NavTab::Settings => self.view_settings(c, s),
             NavTab::Extensions => self.view_extensions(c),
         };
@@ -2151,6 +2344,7 @@ impl PlaitApp {
             Space::with_height(10),
             nav_item(s.library, icons::LIBRARY, NavTab::Library),
             nav_item(s.search, icons::SEARCH, NavTab::Search),
+            nav_item(s.feedback, icons::MESSAGE_SQUARE, NavTab::Feedback),
             nav_item(s.settings, icons::SETTINGS, NavTab::Settings),
             nav_item("Extensions", icons::EXTENSIONS, NavTab::Extensions),
             Space::with_height(10),
@@ -2195,7 +2389,11 @@ impl PlaitApp {
                         .size(11.5)
                         .color(c.text_muted),
                     Space::with_width(Length::Fill),
-                    button(icons::icon(icons::MOON, 15.0, c.text_muted))
+                    button(icons::icon(
+                        if c.is_dark { icons::SUN } else { icons::MOON },
+                        15.0,
+                        c.text_muted,
+                    ))
                         .style(ghost_button_style(c.text_muted, false, c.primary))
                         .padding(6)
                         .on_press(Message::ToggleThemeQuick),
@@ -3787,6 +3985,286 @@ impl PlaitApp {
             .push(container(src_cards).padding(16).style(card_style(c)).width(Length::Fill));
 
         scrollable(col).height(Length::Fill).into()
+    }
+
+    fn view_feedback(&self, c: PlaitColors) -> Element<'_, Message> {
+        let header = row![
+            column![
+                text("Feedback & Support").size(22).color(c.text),
+                text("Send bug reports, feature ideas, questions, or reviews directly to the developer.")
+                    .size(13)
+                    .color(c.text_muted),
+            ]
+            .spacing(4),
+            Space::with_width(Length::Fill),
+            button(
+                row![
+                    icons::icon(icons::SYNC, 14.0, c.text),
+                    text(if self.feedback_busy { "Refreshing..." } else { "Refresh" }).size(12.5),
+                ]
+                .spacing(6)
+                .align_y(Vertical::Center),
+            )
+            .style(pill_button_style(c, false))
+            .padding([7, 12])
+            .on_press(Message::FeedbackRefreshTickets),
+        ]
+        .align_y(Vertical::Center);
+
+        let mut cat_row = row![].spacing(6).align_y(Vertical::Center);
+        for cat in TicketCategory::ALL {
+            let active = self.feedback_category == cat;
+            cat_row = cat_row.push(
+                button(rtext(cat.label()).size(12.5))
+                    .style(toggle_pill_style(c, active))
+                    .padding([6, 11])
+                    .on_press(Message::FeedbackSelectCategory(cat)),
+            );
+        }
+
+        let mut composer_col = column![
+            text("New Ticket").size(16).color(c.text),
+            cat_row,
+        ]
+        .spacing(12);
+
+        if self.feedback_category == TicketCategory::Review {
+            let mut stars_row = row![text("Rating:").size(13).color(c.text_muted)]
+                .spacing(6)
+                .align_y(Vertical::Center);
+            for step in 1..=5 {
+                let r = step as f32;
+                let active = (self.feedback_rating - r).abs() < 0.25;
+                stars_row = stars_row.push(
+                    button(text(format!("{step} ★")).size(12.5))
+                        .style(toggle_pill_style(c, active))
+                        .padding([5, 9])
+                        .on_press(Message::FeedbackRatingChanged(r)),
+                );
+            }
+            stars_row = stars_row.push(
+                text(format!("{:.1} / 5.0", self.feedback_rating))
+                    .size(12.5)
+                    .color(c.secondary),
+            );
+            composer_col = composer_col.push(stars_row);
+        }
+
+        let submit_label = if self.feedback_sending {
+            "Sending..."
+        } else {
+            "Send Feedback"
+        };
+        composer_col = composer_col
+            .push(
+                text_input("Subject (optional)", &self.feedback_subject)
+                    .on_input(Message::FeedbackSubjectChanged)
+                    .size(13)
+                    .padding(10)
+                    .width(Length::Fill),
+            )
+            .push(
+                text_input(
+                    "Describe your issue, idea, or review...",
+                    &self.feedback_body,
+                )
+                .on_input(Message::FeedbackBodyChanged)
+                .on_submit(Message::FeedbackSubmit)
+                .size(13)
+                .padding(10)
+                .width(Length::Fill),
+            )
+            .push(
+                row![
+                    Space::with_width(Length::Fill),
+                    button(
+                        row![
+                            icons::icon(icons::SEND, 14.0, Color::WHITE),
+                            text(submit_label).size(13),
+                        ]
+                        .spacing(7)
+                        .align_y(Vertical::Center),
+                    )
+                    .style(primary_button_style(c))
+                    .padding([8, 16])
+                    .on_press(Message::FeedbackSubmit),
+                ]
+                .align_y(Vertical::Center),
+            );
+
+        let composer_card = container(composer_col)
+            .padding(16)
+            .style(card_style(c))
+            .width(Length::FillPortion(4));
+
+        let mut tickets_list = column![].spacing(6);
+        if self.feedback_cache.tickets.is_empty() {
+            tickets_list = tickets_list.push(
+                container(
+                    text("No tickets yet. Submit feedback on the left to start a conversation.")
+                        .size(12.5)
+                        .color(c.text_muted),
+                )
+                .padding(12)
+                .style(high_card_style(c))
+                .width(Length::Fill),
+            );
+        } else {
+            for t in &self.feedback_cache.tickets {
+                let selected =
+                    self.feedback_selected_ticket_id.as_deref() == Some(t.id.as_str());
+                let status_color = match t.status {
+                    TicketStatus::Replied => c.secondary,
+                    TicketStatus::Closed => c.text_muted,
+                    TicketStatus::Open => c.primary,
+                };
+                let title_text = if !t.subject.trim().is_empty() {
+                    t.subject.clone()
+                } else {
+                    format!("{} · {}", t.category.label(), truncate_text(&t.last_message, 34))
+                };
+                tickets_list = tickets_list.push(
+                    button(
+                        column![
+                            row![
+                                rtext(title_text)
+                                    .size(13.5)
+                                    .color(if selected { c.primary } else { c.text }),
+                                Space::with_width(Length::Fill),
+                                text(t.status.label()).size(11.5).color(status_color),
+                            ]
+                            .align_y(Vertical::Center),
+                            rtext(truncate_text(&t.last_message, 68))
+                                .size(12)
+                                .color(c.text_muted),
+                        ]
+                        .spacing(3),
+                    )
+                    .width(Length::Fill)
+                    .padding([9, 11])
+                    .style(nav_button_style(c, selected))
+                    .on_press(Message::FeedbackOpenTicket(t.id.clone())),
+                );
+            }
+        }
+
+        let mut thread_col = column![
+            text(format!("My Tickets ({})", self.feedback_cache.tickets.len()))
+                .size(16)
+                .color(c.text),
+            scrollable(tickets_list).height(Length::Fixed(185.0)),
+        ]
+        .spacing(10);
+
+        if let Some(sel_id) = &self.feedback_selected_ticket_id {
+            if let Some(ticket) = self
+                .feedback_cache
+                .tickets
+                .iter()
+                .find(|t| t.id == *sel_id)
+            {
+                let mut msgs_col = column![].spacing(6);
+                let msgs = self
+                    .feedback_cache
+                    .messages
+                    .get(sel_id)
+                    .map(|v| v.as_slice())
+                    .unwrap_or(&[]);
+                if msgs.is_empty() {
+                    msgs_col = msgs_col.push(
+                        text("Loading messages...")
+                            .size(12)
+                            .color(c.text_muted),
+                    );
+                } else {
+                    for m in msgs {
+                        let is_admin = m.sender.eq_ignore_ascii_case("admin");
+                        let sender_label = if is_admin { "Developer" } else { "You" };
+                        let sender_color = if is_admin { c.secondary } else { c.primary };
+                        msgs_col = msgs_col.push(
+                            container(
+                                column![
+                                    text(sender_label).size(11.5).color(sender_color),
+                                    rtext(&m.body).size(13).color(c.text),
+                                ]
+                                .spacing(3),
+                            )
+                            .padding([8, 11])
+                            .style(high_card_style(c))
+                            .width(Length::Fill),
+                        );
+                    }
+                }
+
+                thread_col = thread_col.push(
+                    column![
+                        row![
+                            rtext(if ticket.subject.is_empty() {
+                                ticket.category.label().to_string()
+                            } else {
+                                ticket.subject.clone()
+                            })
+                            .size(14.5)
+                            .color(c.text),
+                            Space::with_width(Length::Fill),
+                            text(ticket.device_info.clone())
+                                .size(11.5)
+                                .color(c.text_muted),
+                        ]
+                        .align_y(Vertical::Center),
+                        scrollable(msgs_col).height(Length::Fixed(185.0)),
+                    ]
+                    .spacing(6),
+                );
+
+                if ticket.status != TicketStatus::Closed {
+                    thread_col = thread_col.push(
+                        row![
+                            text_input("Write a follow-up reply...", &self.feedback_reply_input)
+                                .on_input(Message::FeedbackReplyChanged)
+                                .on_submit(Message::FeedbackSendReply)
+                                .size(13)
+                                .padding(9)
+                                .width(Length::Fill),
+                            button(
+                                row![
+                                    icons::icon(icons::SEND, 13.5, Color::WHITE),
+                                    text(if self.feedback_sending { "..." } else { "Reply" })
+                                        .size(12.5),
+                                ]
+                                .spacing(5)
+                                .align_y(Vertical::Center),
+                            )
+                            .style(primary_button_style(c))
+                            .padding([8, 13])
+                            .on_press(Message::FeedbackSendReply),
+                        ]
+                        .spacing(8)
+                        .align_y(Vertical::Center),
+                    );
+                } else {
+                    thread_col = thread_col.push(
+                        text("This ticket is closed.")
+                            .size(12)
+                            .color(c.text_muted),
+                    );
+                }
+            }
+        }
+
+        let tickets_card = container(thread_col)
+            .padding(16)
+            .style(card_style(c))
+            .width(Length::FillPortion(6));
+
+        let body_row = row![composer_card, tickets_card]
+            .spacing(16)
+            .height(Length::Fill);
+
+        column![header, body_row]
+            .spacing(14)
+            .height(Length::Fill)
+            .into()
     }
 
     fn view_playback_dock(&self) -> Element<'_, Message> {
