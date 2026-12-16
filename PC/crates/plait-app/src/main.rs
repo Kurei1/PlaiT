@@ -510,7 +510,11 @@ impl PlaitApp {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        if self.resolving_track_id.is_some() || self.pending_nav_guard.is_some() {
+        if self.resolving_track_id.is_some()
+            || self.pending_nav_guard.is_some()
+            || self.snap.is_seeking
+            || self.seek_target_ms.is_some()
+        {
             every(Duration::from_millis(50)).map(|_| Message::Tick)
         } else if self.snap.is_playing
             || self.searching
@@ -530,7 +534,10 @@ impl PlaitApp {
     fn update(&mut self, msg: Message) -> Task<Message> {
         match msg {
             Message::Tick => {
-                if self.resolving_track_id.is_some() || !self.downloading_ids.is_empty() {
+                if self.resolving_track_id.is_some()
+                    || self.snap.is_seeking
+                    || !self.downloading_ids.is_empty()
+                {
                     self.spinner_phase =
                         (self.spinner_phase + 0.35) % std::f32::consts::TAU;
                 }
@@ -1019,6 +1026,7 @@ impl PlaitApp {
                 let target_ms = (ms.max(0.0) as u64).min(self.snap.duration_ms);
                 self.seek_preview_ms = None;
                 self.snap.position_ms = target_ms;
+                self.snap.is_seeking = true;
                 self.seek_target_ms = Some(target_ms);
                 self.seek_snap_hold_until =
                     Some(Instant::now() + Duration::from_millis(SEEK_COMMIT_HOLD_MS));
@@ -4402,7 +4410,7 @@ impl PlaitApp {
                     .style(ghost_button_style(Color::WHITE, false, palette.c2))
                     .padding(6)
                     .on_press(Message::PrevTrack),
-                button(if self.resolving_track_id.is_some() {
+                button(if self.resolving_track_id.is_some() || self.snap.is_seeking {
                     spinner_icon(
                         self.spinner_phase,
                         18.0,
@@ -4612,7 +4620,7 @@ impl PlaitApp {
                     .style(ghost_button_style(Color::WHITE, false, palette.c2))
                     .padding(8)
                     .on_press(Message::PrevTrack),
-                button(if self.resolving_track_id.is_some() {
+                button(if self.resolving_track_id.is_some() || self.snap.is_seeking {
                     spinner_icon(
                         self.spinner_phase,
                         22.0,
@@ -5103,6 +5111,7 @@ impl PlaitApp {
         self.snap = self.audio.snapshot();
         self.snap.position_ms = resolve_seek_position_ms(
             self.snap.position_ms,
+            self.snap.is_seeking,
             self.seek_preview_ms,
             &mut self.seek_target_ms,
             &mut self.seek_snap_hold_until,
@@ -6147,16 +6156,18 @@ mod search_filter_tests {
         let mut hold = Some(t0 + Duration::from_millis(SEEK_COMMIT_HOLD_MS));
 
         assert_eq!(
-            resolve_seek_position_ms(5_000, Some(90_000), &mut target, &mut hold, t0),
+            resolve_seek_position_ms(5_000, false, Some(90_000), &mut target, &mut hold, t0),
             90_000
         );
+        // Even well past SEEK_COMMIT_HOLD_MS, engine_is_seeking=true keeps target pinned!
         assert_eq!(
             resolve_seek_position_ms(
                 5_000,
+                true,
                 None,
                 &mut target,
                 &mut hold,
-                t0 + Duration::from_millis(100),
+                t0 + Duration::from_secs(5),
             ),
             120_000
         );
@@ -6165,6 +6176,7 @@ mod search_filter_tests {
         assert_eq!(
             resolve_seek_position_ms(
                 119_200,
+                false,
                 None,
                 &mut target,
                 &mut hold,
@@ -6180,6 +6192,7 @@ mod search_filter_tests {
         assert_eq!(
             resolve_seek_position_ms(
                 5_000,
+                false,
                 None,
                 &mut target2,
                 &mut hold2,
@@ -6193,6 +6206,7 @@ mod search_filter_tests {
 
 fn resolve_seek_position_ms(
     engine_pos_ms: u64,
+    engine_is_seeking: bool,
     seek_preview_ms: Option<u64>,
     seek_target_ms: &mut Option<u64>,
     seek_snap_hold_until: &mut Option<Instant>,
@@ -6202,6 +6216,9 @@ fn resolve_seek_position_ms(
         return preview;
     }
     if let Some(target) = *seek_target_ms {
+        if engine_is_seeking {
+            return target;
+        }
         let settled = engine_pos_ms.abs_diff(target) <= SEEK_SETTLE_TOLERANCE_MS;
         let expired = seek_snap_hold_until.is_none_or(|until| now >= until);
         if settled || expired {

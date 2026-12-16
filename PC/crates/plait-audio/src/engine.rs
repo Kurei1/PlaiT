@@ -13,7 +13,7 @@ use std::fmt;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -771,6 +771,7 @@ pub const WAVEFORM_BARS: usize = 48;
 #[derive(Debug, Clone)]
 pub struct PlaybackSnapshot {
     pub is_playing: bool,
+    pub is_seeking: bool,
     pub current_track: Option<Track>,
     pub position_ms: u64,
     pub duration_ms: u64,
@@ -787,6 +788,7 @@ impl Default for PlaybackSnapshot {
     fn default() -> Self {
         Self {
             is_playing: false,
+            is_seeking: false,
             current_track: None,
             position_ms: 0,
             duration_ms: 0,
@@ -876,6 +878,8 @@ pub struct AudioEngineHandle {
     tx: Sender<AudioCommand>,
     snapshot: Arc<Mutex<PlaybackSnapshot>>,
     cancel_slot: Arc<CancelSlot>,
+    pending_seek_gen: Arc<AtomicU64>,
+    completed_seek_gen: Arc<AtomicU64>,
     _shutdown_guard: Arc<ShutdownCancelGuard>,
 }
 
@@ -898,12 +902,24 @@ impl AudioEngineHandle {
         let snap_clone = Arc::clone(&snapshot);
         let cancel_slot = Arc::new(CancelSlot::new());
         let cancel_clone = Arc::clone(&cancel_slot);
+        let pending_seek_gen = Arc::new(AtomicU64::new(0));
+        let completed_seek_gen = Arc::new(AtomicU64::new(0));
+        let pending_clone = Arc::clone(&pending_seek_gen);
+        let completed_clone = Arc::clone(&completed_seek_gen);
         let shutdown_guard = Arc::new(ShutdownCancelGuard(Arc::clone(&cancel_slot)));
 
         thread::Builder::new()
             .name("plait-audio-engine".into())
             .spawn(move || {
-                run_engine_loop(rx, snap_clone, cancel_clone, initial_volume, initial_speed)
+                run_engine_loop(
+                    rx,
+                    snap_clone,
+                    cancel_clone,
+                    pending_clone,
+                    completed_clone,
+                    initial_volume,
+                    initial_speed,
+                )
             })
             .expect("failed to spawn audio thread");
 
@@ -911,6 +927,8 @@ impl AudioEngineHandle {
             tx,
             snapshot,
             cancel_slot,
+            pending_seek_gen,
+            completed_seek_gen,
             _shutdown_guard: shutdown_guard,
         }
     }
@@ -924,6 +942,8 @@ impl AudioEngineHandle {
             tx,
             snapshot: Arc::new(Mutex::new(PlaybackSnapshot::default())),
             cancel_slot,
+            pending_seek_gen: Arc::new(AtomicU64::new(0)),
+            completed_seek_gen: Arc::new(AtomicU64::new(0)),
             _shutdown_guard: shutdown_guard,
         }
     }
@@ -937,6 +957,9 @@ impl AudioEngineHandle {
             | AudioCommand::Previous
             | AudioCommand::ResolveFailed { .. } => {
                 self.cancel_slot.cancel_current();
+            }
+            AudioCommand::SeekMs(_) | AudioCommand::SeekRelativeMs(_) => {
+                self.pending_seek_gen.fetch_add(1, Ordering::AcqRel);
             }
             AudioCommand::ClearNeedsResolve => {
                 let should_cancel = self
@@ -955,10 +978,17 @@ impl AudioEngineHandle {
 
     /// Reads the latest playback snapshot without blocking the audio callback.
     pub fn snapshot(&self) -> PlaybackSnapshot {
-        self.snapshot
+        let mut snap = self
+            .snapshot
             .lock()
             .map(|g| g.clone())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let pending = self.pending_seek_gen.load(Ordering::Acquire);
+        let completed = self.completed_seek_gen.load(Ordering::Acquire);
+        if pending > completed {
+            snap.is_seeking = true;
+        }
+        snap
     }
 }
 
@@ -1514,6 +1544,8 @@ struct EngineState {
     kf_ctrl: KeyframeController,
     decoder: Option<ActiveDecoder>,
     is_playing: bool,
+    is_seeking: bool,
+    seeking_target_ms: Option<u64>,
     volume: f32,
     speed: f32,
     waveform: [f32; WAVEFORM_BARS],
@@ -1522,14 +1554,19 @@ struct EngineState {
     retried_expired_track_id: Option<i64>,
     pending_resume_seek_ms: Option<u64>,
     cancel_slot: Arc<CancelSlot>,
+    pending_seek_gen: Arc<AtomicU64>,
+    completed_seek_gen: Arc<AtomicU64>,
 }
 
 impl EngineState {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         output: Option<AudioOutputStream>,
         audio_output_enabled: bool,
         snapshot: Arc<Mutex<PlaybackSnapshot>>,
         cancel_slot: Arc<CancelSlot>,
+        pending_seek_gen: Arc<AtomicU64>,
+        completed_seek_gen: Arc<AtomicU64>,
         initial_volume: f32,
         initial_speed: f32,
         last_error: Option<String>,
@@ -1543,6 +1580,8 @@ impl EngineState {
             kf_ctrl: KeyframeController::default(),
             decoder: None,
             is_playing: false,
+            is_seeking: false,
+            seeking_target_ms: None,
             volume: initial_volume.clamp(0.0, 1.0),
             speed: initial_speed.clamp(0.5, 2.0),
             waveform: [0.0_f32; WAVEFORM_BARS],
@@ -1551,14 +1590,20 @@ impl EngineState {
             retried_expired_track_id: None,
             pending_resume_seek_ms: None,
             cancel_slot,
+            pending_seek_gen,
+            completed_seek_gen,
         }
     }
 
     fn publish_snapshot(&self) {
         if let Ok(mut guard) = self.snapshot.lock() {
             guard.is_playing = self.is_playing;
+            guard.is_seeking = self.is_seeking || self.pending_resume_seek_ms.is_some();
             guard.current_track = self.queue.current().cloned();
-            guard.position_ms = self.decoder.as_ref().map(|d| d.position_ms()).unwrap_or(0);
+            guard.position_ms = self
+                .seeking_target_ms
+                .or(self.pending_resume_seek_ms)
+                .unwrap_or_else(|| self.decoder.as_ref().map(|d| d.position_ms()).unwrap_or(0));
             guard.duration_ms = self
                 .decoder
                 .as_ref()
@@ -1686,6 +1731,9 @@ impl EngineState {
                 keyframes: kfs,
             } => {
                 self.cancel_slot.cancel_current();
+                self.is_seeking = false;
+                self.seeking_target_ms = None;
+                self.sync_seek_gen_completed();
                 self.keyframes = kfs;
                 self.queue.set_tracks(tracks, start_index);
                 self.last_error = None;
@@ -1786,51 +1834,33 @@ impl EngineState {
             AudioCommand::Stop => {
                 self.cancel_slot.cancel_current();
                 self.is_playing = false;
+                self.is_seeking = false;
+                self.seeking_target_ms = None;
+                self.sync_seek_gen_completed();
                 self.decoder = None;
                 self.needs_resolve = None;
                 self.pending_resume_seek_ms = None;
                 self.waveform = [0.0; WAVEFORM_BARS];
             }
             AudioCommand::SeekMs(ms) => {
-                let seek_res = self.decoder.as_mut().map(|dec| dec.seek_ms(ms));
-                if let Some(Err(err)) = seek_res {
-                    match err {
-                        StreamErrorKind::Cancelled => {}
-                        StreamErrorKind::ExpiredOrForbidden(msg) => {
-                            if let Some(track_id) = self.queue.current().map(|t| t.id) {
-                                self.pending_resume_seek_ms = Some(ms);
-                                self.handle_expired_remote(track_id, msg);
-                            }
-                        }
-                        other => {
-                            self.last_error = Some(other.into_message());
-                        }
-                    }
-                }
+                self.execute_seek(ms);
             }
             AudioCommand::SeekRelativeMs(delta) => {
-                let seek_info = self.decoder.as_mut().map(|dec| {
+                let target = self.decoder.as_ref().map(|dec| {
                     let cur = dec.position_ms() as i64;
-                    let target = (cur + delta).max(0) as u64;
-                    (target, dec.seek_ms(target))
+                    (cur + delta).max(0) as u64
                 });
-                if let Some((target, Err(err))) = seek_info {
-                    match err {
-                        StreamErrorKind::Cancelled => {}
-                        StreamErrorKind::ExpiredOrForbidden(msg) => {
-                            if let Some(track_id) = self.queue.current().map(|t| t.id) {
-                                self.pending_resume_seek_ms = Some(target);
-                                self.handle_expired_remote(track_id, msg);
-                            }
-                        }
-                        other => {
-                            self.last_error = Some(other.into_message());
-                        }
-                    }
+                if let Some(target_ms) = target {
+                    self.execute_seek(target_ms);
+                } else {
+                    self.sync_seek_gen_completed();
                 }
             }
             AudioCommand::Next => {
                 self.cancel_slot.cancel_current();
+                self.is_seeking = false;
+                self.seeking_target_ms = None;
+                self.sync_seek_gen_completed();
                 if self.queue.next(false).is_some() {
                     self.last_error = None;
                     self.retried_expired_track_id = None;
@@ -1864,6 +1894,9 @@ impl EngineState {
                     }
                 } else {
                     self.cancel_slot.cancel_current();
+                    self.is_seeking = false;
+                    self.seeking_target_ms = None;
+                    self.sync_seek_gen_completed();
                     if self.queue.previous().is_some() {
                         self.last_error = None;
                         self.retried_expired_track_id = None;
@@ -1890,12 +1923,51 @@ impl EngineState {
             AudioCommand::ClearError => self.last_error = None,
         }
     }
+
+    fn sync_seek_gen_completed(&self) {
+        let pending = self.pending_seek_gen.load(Ordering::Acquire);
+        self.completed_seek_gen.store(pending, Ordering::Release);
+    }
+
+    fn execute_seek(&mut self, target_ms: u64) {
+        if self.decoder.is_none() {
+            self.sync_seek_gen_completed();
+            return;
+        }
+        self.is_seeking = true;
+        self.seeking_target_ms = Some(target_ms);
+        self.publish_snapshot();
+
+        let seek_res = self.decoder.as_mut().map(|dec| dec.seek_ms(target_ms));
+
+        self.is_seeking = false;
+        self.seeking_target_ms = None;
+        self.sync_seek_gen_completed();
+
+        if let Some(Err(err)) = seek_res {
+            match err {
+                StreamErrorKind::Cancelled => {}
+                StreamErrorKind::ExpiredOrForbidden(msg) => {
+                    if let Some(track_id) = self.queue.current().map(|t| t.id) {
+                        self.pending_resume_seek_ms = Some(target_ms);
+                        self.handle_expired_remote(track_id, msg);
+                    }
+                }
+                other => {
+                    self.last_error = Some(other.into_message());
+                }
+            }
+        }
+        self.publish_snapshot();
+    }
 }
 
 fn run_engine_loop(
     rx: Receiver<AudioCommand>,
     snapshot: Arc<Mutex<PlaybackSnapshot>>,
     cancel_slot: Arc<CancelSlot>,
+    pending_seek_gen: Arc<AtomicU64>,
+    completed_seek_gen: Arc<AtomicU64>,
     initial_volume: f32,
     initial_speed: f32,
 ) {
@@ -1915,6 +1987,8 @@ fn run_engine_loop(
         true,
         Arc::clone(&snapshot),
         cancel_slot,
+        pending_seek_gen,
+        completed_seek_gen,
         initial_volume,
         initial_speed,
         init_err,
@@ -2163,10 +2237,28 @@ mod tests {
             false,
             Arc::new(Mutex::new(PlaybackSnapshot::default())),
             Arc::new(CancelSlot::new()),
+            Arc::new(AtomicU64::new(0)),
+            Arc::new(AtomicU64::new(0)),
             1.0,
             1.0,
             None,
         )
+    }
+
+    #[test]
+    fn seek_state_publishes_and_clears_cleanly_with_pending_resume_seek() {
+        let mut engine = make_test_engine();
+        engine.pending_resume_seek_ms = Some(45_000);
+        engine.publish_snapshot();
+        let snap = engine.snapshot.lock().unwrap().clone();
+        assert!(snap.is_seeking);
+        assert_eq!(snap.position_ms, 45_000);
+
+        engine.handle_command(AudioCommand::Stop);
+        engine.publish_snapshot();
+        let snap2 = engine.snapshot.lock().unwrap().clone();
+        assert!(!snap2.is_seeking);
+        assert_eq!(snap2.position_ms, 0);
     }
 
     #[test]
